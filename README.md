@@ -76,12 +76,19 @@ dotnet run --project src/VibeMovies.Api
 ```
 A API estará disponível em `http://localhost:5150` (com documentação Swagger em `http://localhost:5150/swagger`).
 
-#### Configurando sua Chave da API do TMDB (Opcional)
-Você pode informar sua API Key gratuita do TMDB de três formas:
-1. Diretamente na interface web do **VibeMovies** clicando no botão **"Configurar TMDB API"** no topo da página.
-2. No arquivo `backend/src/VibeMovies.Api/appsettings.json` em `Tmdb:ApiKey` ou `Tmdb:ReadAccessToken`.
-3. Via variável de ambiente `TMDB__ApiKey`.
-*(Mesmo sem chave configurada, o sistema conta com um catálogo rico pré-carregado com metadados reais do TMDB e provedores do Brasil para demonstração imediata!)*
+#### Catálogo completo com TMDB
+
+Sem chave, o VibeMovies mostra um catálogo curado offline (~20 filmes). Com uma chave **gratuita** do TMDB você navega pelo catálogo inteiro: listas "Em alta", "Populares", "Mais bem avaliados", "Nos cinemas" e "Em breve" (20 filmes por página, até 500 páginas), busca paginada, provedores do Brasil, trailers, elenco e classificação indicativa.
+
+1. Crie uma conta em [themoviedb.org](https://www.themoviedb.org/signup) e abra **Configurações → API** (`https://www.themoviedb.org/settings/api`). Peça uma chave de uso pessoal — é gratuita.
+2. Copie a **Chave da API** (32 letras e números) ou o **Token de Leitura da API** (começa com `eyJ`).
+3. No app, clique em **"Conectar TMDB"** e cole a chave. O servidor valida a chave com o TMDB e a salva no arquivo `tmdb.key`:
+   * **App Windows:** `%LOCALAPPDATA%\VibeMovies\tmdb.key`
+   * **Modo web:** ao lado do banco SQLite (a mesma pasta do `jwt.key`; altere com `Tmdb:KeyDirectory`).
+
+   O arquivo está no `.gitignore` e só pode ser gravado/lido a partir da própria máquina (`/api/settings/tmdb` aceita apenas `localhost`). Depois de salva, a chave vale para o app desktop, o modo web e o Jarvis, sem precisar de header.
+
+Outras formas (ordem de prioridade): header `X-TMDB-Api-Key` enviado pelo navegador › `tmdb.key` salvo › `Tmdb:ApiKey`/`Tmdb:ReadAccessToken` no `appsettings.json` › variáveis de ambiente `TMDB__ApiKey`/`TMDB_API_KEY`. Respostas do TMDB ficam 30 min em cache em memória e os provedores de cada filme, 12 h no banco.
 
 ### 3. Executar o Frontend (React + Vite)
 ```bash
@@ -114,8 +121,12 @@ Acesse no navegador em `http://localhost:5173`.
 | GET | `/api/health` | — | `status`, `version`, `databaseProvider`, `usingLiveTmdb`, `frontendServed`, `timestamp` |
 | GET | `/api/movies/vibes` · `/api/movies/genres` | — | Catálogos |
 | GET | `/api/movies/discover?vibes=&genres=&maxRuntime=&decade=&minRating=&search=&provider=Netflix,Max&onlyMyProviders=true&page=` | opcional* | Descoberta por vibe (*`onlyMyProviders` exige login) |
-| GET | `/api/movies/search?q=` | — | Busca textual |
-| GET | `/api/movies/{id}` | — | Detalhes (+ `trailerYoutubeKey`, `tagline`) |
+| GET | `/api/movies/search?q=&page=` | — | Busca textual (lista simples; para paginação use `discover?search=&page=`) |
+| GET | `/api/movies/lists/{trending\|popular\|top-rated\|now-playing\|upcoming}?page=1&region=BR&withProviders=true` | — | Listas do TMDB, 20 por página (`DiscoverResultDto`); sem chave, catálogo curado (1 página) |
+| GET | `/api/settings/tmdb[?check=true]` | só localhost | `{ configured, source: header\|stored\|config\|env\|none, valid, keyHint, message }` |
+| PUT | `/api/settings/tmdb` | só localhost | `{ apiKey }` → valida no TMDB e salva em `tmdb.key` (400 chave recusada · 502 TMDB inacessível) |
+| DELETE | `/api/settings/tmdb` | só localhost | Remove a chave salva |
+| GET | `/api/movies/{id}` | — | Detalhes (+ `trailerYoutubeKey`, `tagline`, `ageRating`, `originalLanguage`, diretor e 8 do elenco) |
 | GET | `/api/movies/{id}/providers` | — | Onde assistir |
 | GET | `/api/movies/{id}/similar?region=BR` | — | Até 8 filmes parecidos |
 | GET | `/api/movies/surprise?vibes=a,b&genres=&maxRuntime=&provider=&excludeIds=1,2` | opcional | `{ movie, reason, spokenText }` |
@@ -156,7 +167,8 @@ Sem chave do TMDB, todos esses endpoints respondem com dados do catálogo local.
 | `RateLimiting:AuthPermitLimit` | 10 | Tentativas por minuto por IP em login/registro |
 | `Jarvis:UserEmail` | `demo@vibemovies.app` | Usuário usado pelas rotas do Jarvis |
 | `Frontend:DistPath` | (auto) | Pasta do build da SPA |
-| `Tmdb:ApiKey` / `TMDB__ApiKey` | — | Chave do TMDB (v3 ou token v4) |
+| `Tmdb:ApiKey` / `TMDB__ApiKey` | — | Chave do TMDB (v3 ou token v4). Prefira "Conectar TMDB" no app (salva em `tmdb.key`) |
+| `Tmdb:KeyDirectory` | pasta do `jwt.key` | Onde o `tmdb.key` é salvo |
 
 ### Testes
 ```bash

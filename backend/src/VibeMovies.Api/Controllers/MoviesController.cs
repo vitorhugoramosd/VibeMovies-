@@ -116,15 +116,38 @@ public class MoviesController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>Busca textual (lista simples, por compatibilidade). Para paginação completa use <c>/discover?search=&amp;page=</c>.</summary>
     [HttpGet("search")]
     public async Task<ActionResult<List<MovieCardDto>>> Search(
         [FromQuery] string q,
         [FromQuery] string region = "BR",
+        [FromQuery] int page = 1,
         CancellationToken ct = default)
     {
-        var runtimeApiKey = Request.Headers["X-TMDB-Api-Key"].FirstOrDefault();
-        var results = await _tmdbService.SearchMoviesAsync(q, region, runtimeApiKey, ct);
-        return Ok(results);
+        if (string.IsNullOrWhiteSpace(q))
+            return Ok(await _tmdbService.SearchMoviesAsync(q ?? string.Empty, region, RuntimeApiKey, ct));
+
+        var results = await _tmdbService.SearchMoviesPagedAsync(q, page, region, RuntimeApiKey, ct);
+        return Ok(results.Movies);
+    }
+
+    /// <summary>
+    /// Listas prontas do TMDB: trending (semana), popular, top-rated, now-playing, upcoming — 20 filmes por página, até 500 páginas.
+    /// Sem chave do TMDB: catálogo curado ordenado conforme a lista (1 página, usingLiveTmdbApi=false).
+    /// </summary>
+    [HttpGet("lists/{list}")]
+    public async Task<ActionResult<DiscoverResultDto>> GetList(
+        string list,
+        [FromQuery] int page = 1,
+        [FromQuery] string region = "BR",
+        [FromQuery] bool withProviders = true,
+        CancellationToken ct = default)
+    {
+        var result = await _tmdbService.GetMovieListAsync(list, page, region, withProviders, RuntimeApiKey, ct);
+        if (result is null)
+            return GlobalExceptionHandler.Problem(StatusCodes.Status404NotFound,
+                $"Lista \"{list}\" não existe. Use uma destas: {MovieListCatalog.KnownIdsText}.");
+        return Ok(result);
     }
 
     [HttpGet("{tmdbId:int}")]

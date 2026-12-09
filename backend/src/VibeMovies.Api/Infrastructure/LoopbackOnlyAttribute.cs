@@ -7,13 +7,27 @@ namespace VibeMovies.Api.Infrastructure;
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
 public sealed class LoopbackOnlyAttribute : Attribute, IAuthorizationFilter
 {
+    public const string DefaultMessage = "A integração Jarvis só aceita requisições locais (localhost).";
+
+    public LoopbackOnlyAttribute() : this(DefaultMessage)
+    {
+    }
+
+    public LoopbackOnlyAttribute(string message)
+    {
+        Message = message;
+    }
+
+    /// <summary>Mensagem pt-BR do 403.</summary>
+    public string Message { get; }
+
     public void OnAuthorization(AuthorizationFilterContext context)
     {
         if (!IsLoopback(context.HttpContext.Connection.RemoteIpAddress))
         {
             context.Result = GlobalExceptionHandler.Problem(
                 StatusCodes.Status403Forbidden,
-                "A integração Jarvis só aceita requisições locais (localhost).",
+                Message,
                 "Acesso negado");
         }
     }

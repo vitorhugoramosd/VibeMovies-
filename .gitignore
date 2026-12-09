@@ -10,6 +10,8 @@ obj/
 *.db-shm
 *.db-wal
 jwt.key
+tmdb.key
+tmdb.key.tmp
 TestResults/
 coverage/
 

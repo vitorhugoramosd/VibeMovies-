@@ -1,0 +1,418 @@
+{
+ "page": 1,
+ "results": [
+  {
+   "adult": false,
+   "backdrop_path": "/bd603.jpg",
+   "genre_ids": [
+    28,
+    878
+   ],
+   "id": 603,
+   "original_language": "en",
+   "original_title": "The Matrix",
+   "overview": "Sinopse de Matrix.",
+   "popularity": 100.0,
+   "poster_path": "/p603.jpg",
+   "release_date": "1999-03-31",
+   "title": "Matrix",
+   "video": false,
+   "vote_average": 8.2,
+   "vote_count": 26000,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd27205.jpg",
+   "genre_ids": [
+    28,
+    878,
+    12
+   ],
+   "id": 27205,
+   "original_language": "en",
+   "original_title": "Inception",
+   "overview": "Sinopse de A Origem.",
+   "popularity": 100.0,
+   "poster_path": "/p27205.jpg",
+   "release_date": "2010-07-15",
+   "title": "A Origem",
+   "video": false,
+   "vote_average": 8.4,
+   "vote_count": 37000,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd157336.jpg",
+   "genre_ids": [
+    12,
+    18,
+    878
+   ],
+   "id": 157336,
+   "original_language": "en",
+   "original_title": "Interstellar",
+   "overview": "Sinopse de Interestelar.",
+   "popularity": 100.0,
+   "poster_path": "/p157336.jpg",
+   "release_date": "2014-11-05",
+   "title": "Interestelar",
+   "video": false,
+   "vote_average": 8.4,
+   "vote_count": 35000,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd155.jpg",
+   "genre_ids": [
+    18,
+    28,
+    80,
+    53
+   ],
+   "id": 155,
+   "original_language": "en",
+   "original_title": "The Dark Knight",
+   "overview": "Sinopse de Batman: O Cavaleiro das Trevas.",
+   "popularity": 100.0,
+   "poster_path": "/p155.jpg",
+   "release_date": "2008-07-16",
+   "title": "Batman: O Cavaleiro das Trevas",
+   "video": false,
+   "vote_average": 8.5,
+   "vote_count": 33000,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd680.jpg",
+   "genre_ids": [
+    53,
+    80
+   ],
+   "id": 680,
+   "original_language": "en",
+   "original_title": "Pulp Fiction",
+   "overview": "Sinopse de Pulp Fiction: Tempo de Violência.",
+   "popularity": 100.0,
+   "poster_path": "/p680.jpg",
+   "release_date": "1994-09-10",
+   "title": "Pulp Fiction: Tempo de Violência",
+   "video": false,
+   "vote_average": 8.5,
+   "vote_count": 28000,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd550.jpg",
+   "genre_ids": [
+    18
+   ],
+   "id": 550,
+   "original_language": "en",
+   "original_title": "Fight Club",
+   "overview": "Sinopse de Clube da Luta.",
+   "popularity": 100.0,
+   "poster_path": "/p550.jpg",
+   "release_date": "1999-10-15",
+   "title": "Clube da Luta",
+   "video": false,
+   "vote_average": 8.4,
+   "vote_count": 30000,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd13.jpg",
+   "genre_ids": [
+    35,
+    18,
+    10749
+   ],
+   "id": 13,
+   "original_language": "en",
+   "original_title": "Forrest Gump",
+   "overview": "Sinopse de Forrest Gump: O Contador de Histórias.",
+   "popularity": 100.0,
+   "poster_path": "/p13.jpg",
+   "release_date": "1994-06-23",
+   "title": "Forrest Gump: O Contador de Histórias",
+   "video": false,
+   "vote_average": 8.5,
+   "vote_count": 27000,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd278.jpg",
+   "genre_ids": [
+    18,
+    80
+   ],
+   "id": 278,
+   "original_language": "en",
+   "original_title": "The Shawshank Redemption",
+   "overview": "Sinopse de Um Sonho de Liberdade.",
+   "popularity": 100.0,
+   "poster_path": "/p278.jpg",
+   "release_date": "1994-09-23",
+   "title": "Um Sonho de Liberdade",
+   "video": false,
+   "vote_average": 8.7,
+   "vote_count": 27500,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd238.jpg",
+   "genre_ids": [
+    18,
+    80
+   ],
+   "id": 238,
+   "original_language": "en",
+   "original_title": "The Godfather",
+   "overview": "Sinopse de O Poderoso Chefão.",
+   "popularity": 100.0,
+   "poster_path": "/p238.jpg",
+   "release_date": "1972-03-14",
+   "title": "O Poderoso Chefão",
+   "video": false,
+   "vote_average": 8.7,
+   "vote_count": 20500,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd496243.jpg",
+   "genre_ids": [
+    35,
+    53,
+    18
+   ],
+   "id": 496243,
+   "original_language": "ko",
+   "original_title": "기생충",
+   "overview": "Sinopse de Parasita.",
+   "popularity": 100.0,
+   "poster_path": "/p496243.jpg",
+   "release_date": "2019-05-30",
+   "title": "Parasita",
+   "video": false,
+   "vote_average": 8.5,
+   "vote_count": 18000,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd129.jpg",
+   "genre_ids": [
+    16,
+    10751,
+    14
+   ],
+   "id": 129,
+   "original_language": "ja",
+   "original_title": "千と千尋の神隠し",
+   "overview": "Sinopse de A Viagem de Chihiro.",
+   "popularity": 100.0,
+   "poster_path": "/p129.jpg",
+   "release_date": "2001-07-20",
+   "title": "A Viagem de Chihiro",
+   "video": false,
+   "vote_average": 8.5,
+   "vote_count": 16500,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd424.jpg",
+   "genre_ids": [
+    18,
+    36,
+    10752
+   ],
+   "id": 424,
+   "original_language": "en",
+   "original_title": "Schindler's List",
+   "overview": "Sinopse de A Lista de Schindler.",
+   "popularity": 100.0,
+   "poster_path": "/p424.jpg",
+   "release_date": "1993-12-15",
+   "title": "A Lista de Schindler",
+   "video": false,
+   "vote_average": 8.6,
+   "vote_count": 15800,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd857.jpg",
+   "genre_ids": [
+    18,
+    36,
+    10752
+   ],
+   "id": 857,
+   "original_language": "en",
+   "original_title": "Saving Private Ryan",
+   "overview": "Sinopse de O Resgate do Soldado Ryan.",
+   "popularity": 100.0,
+   "poster_path": "/p857.jpg",
+   "release_date": "1998-07-24",
+   "title": "O Resgate do Soldado Ryan",
+   "video": false,
+   "vote_average": 8.2,
+   "vote_count": 15600,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd335984.jpg",
+   "genre_ids": [
+    878,
+    18
+   ],
+   "id": 335984,
+   "original_language": "en",
+   "original_title": "Blade Runner 2049",
+   "overview": "Sinopse de Blade Runner 2049.",
+   "popularity": 100.0,
+   "poster_path": "/p335984.jpg",
+   "release_date": "2017-10-04",
+   "title": "Blade Runner 2049",
+   "video": false,
+   "vote_average": 7.6,
+   "vote_count": 13500,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd299534.jpg",
+   "genre_ids": [
+    12,
+    878,
+    28
+   ],
+   "id": 299534,
+   "original_language": "en",
+   "original_title": "Avengers: Endgame",
+   "overview": "Sinopse de Vingadores: Ultimato.",
+   "popularity": 100.0,
+   "poster_path": "/p299534.jpg",
+   "release_date": "2019-04-24",
+   "title": "Vingadores: Ultimato",
+   "video": false,
+   "vote_average": 8.2,
+   "vote_count": 25500,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd438631.jpg",
+   "genre_ids": [
+    878,
+    12
+   ],
+   "id": 438631,
+   "original_language": "en",
+   "original_title": "Dune",
+   "overview": "Sinopse de Duna.",
+   "popularity": 100.0,
+   "poster_path": "/p438631.jpg",
+   "release_date": "2021-09-15",
+   "title": "Duna",
+   "video": false,
+   "vote_average": 7.8,
+   "vote_count": 12500,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd872585.jpg",
+   "genre_ids": [
+    18,
+    36
+   ],
+   "id": 872585,
+   "original_language": "en",
+   "original_title": "Oppenheimer",
+   "overview": "Sinopse de Oppenheimer.",
+   "popularity": 100.0,
+   "poster_path": "/p872585.jpg",
+   "release_date": "2023-07-19",
+   "title": "Oppenheimer",
+   "video": false,
+   "vote_average": 8.1,
+   "vote_count": 9800,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd569094.jpg",
+   "genre_ids": [
+    16,
+    28,
+    12,
+    878
+   ],
+   "id": 569094,
+   "original_language": "en",
+   "original_title": "Spider-Man: Across the Spider-Verse",
+   "overview": "Sinopse de Homem-Aranha: Através do Aranhaverso.",
+   "popularity": 100.0,
+   "poster_path": "/p569094.jpg",
+   "release_date": "2023-05-31",
+   "title": "Homem-Aranha: Através do Aranhaverso",
+   "video": false,
+   "vote_average": 8.4,
+   "vote_count": 7300,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd98.jpg",
+   "genre_ids": [
+    28,
+    18,
+    12
+   ],
+   "id": 98,
+   "original_language": "en",
+   "original_title": "Gladiator",
+   "overview": "Sinopse de Gladiador.",
+   "popularity": 100.0,
+   "poster_path": "/p98.jpg",
+   "release_date": "2000-05-01",
+   "title": "Gladiador",
+   "video": false,
+   "vote_average": 8.2,
+   "vote_count": 19000,
+   "media_type": "movie"
+  },
+  {
+   "adult": false,
+   "backdrop_path": "/bd429.jpg",
+   "genre_ids": [
+    37
+   ],
+   "id": 429,
+   "original_language": "it",
+   "original_title": "Il buono, il brutto, il cattivo",
+   "overview": "Sinopse de Três Homens em Conflito.",
+   "popularity": 100.0,
+   "poster_path": "/p429.jpg",
+   "release_date": "1966-12-22",
+   "title": "Três Homens em Conflito",
+   "video": false,
+   "vote_average": 8.5,
+   "vote_count": 8500,
+   "media_type": "movie"
+  }
+ ],
+ "total_pages": 1000,
+ "total_results": 20000
+}

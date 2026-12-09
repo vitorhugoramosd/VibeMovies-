@@ -20,6 +20,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="Fixtures\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\VibeMovies.Domain\VibeMovies.Domain.csproj" />
     <ProjectReference Include="..\..\src\VibeMovies.Application\VibeMovies.Application.csproj" />
     <ProjectReference Include="..\..\src\VibeMovies.Infrastructure\VibeMovies.Infrastructure.csproj" />

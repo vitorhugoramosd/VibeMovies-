@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using VibeMovies.Application.Catalog;
@@ -14,25 +15,32 @@ namespace VibeMovies.Infrastructure.External;
 
 public class TmdbHttpClientService : ITmdbService
 {
-    private const int MaxParallelProviderRequests = 4;
-    private const int ResultsPerPage = 12;
+    private const int MaxParallelProviderRequests = 6;
+    private const int ResultsPerPage = 20; // página completa do TMDB
     private static readonly TimeSpan ProviderCacheTtl = TimeSpan.FromHours(12);
+    private static readonly TimeSpan ResponseCacheTtl = TimeSpan.FromMinutes(30);
 
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
     private readonly VibeMoviesDbContext _db;
     private readonly ILogger<TmdbHttpClientService> _logger;
+    private readonly ITmdbKeyStore? _keyStore;
+    private readonly IMemoryCache? _responseCache;
 
     public TmdbHttpClientService(
         IHttpClientFactory httpClientFactory,
         IConfiguration configuration,
         VibeMoviesDbContext db,
-        ILogger<TmdbHttpClientService> logger)
+        ILogger<TmdbHttpClientService> logger,
+        ITmdbKeyStore? keyStore = null,
+        IMemoryCache? responseCache = null)
     {
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
         _db = db;
         _logger = logger;
+        _keyStore = keyStore;
+        _responseCache = responseCache;
     }
 
     public bool HasApiKey(string? runtimeApiKey = null) => !string.IsNullOrWhiteSpace(ResolveApiKey(runtimeApiKey));
@@ -129,7 +137,9 @@ public class TmdbHttpClientService : ITmdbService
         var apiKey = ResolveApiKey(runtimeApiKey);
         if (!string.IsNullOrWhiteSpace(apiKey) && string.IsNullOrWhiteSpace(query.SearchText))
         {
-            var liveResult = await TryDiscoverFromTmdbApiAsync(tmdbParams, selectedVibes, keywordIds.Count > 0, providerNames, region, apiKey, formulaSummary, ct);
+            var cacheKey = $"discover|{JsonSerializer.Serialize(query)}|{region}|{TmdbKeyResolver.Fingerprint(apiKey)}";
+            var liveResult = await GetOrCreateCachedAsync(cacheKey,
+                () => TryDiscoverFromTmdbApiAsync(tmdbParams, selectedVibes, keywordIds.Count > 0, providerNames, region, apiKey, formulaSummary, ct));
             if (liveResult is not null && liveResult.Movies.Count > 0)
             {
                 return liveResult;
@@ -137,19 +147,16 @@ public class TmdbHttpClientService : ITmdbService
         }
         else if (!string.IsNullOrWhiteSpace(apiKey) && !string.IsNullOrWhiteSpace(query.SearchText))
         {
-            var searched = await SearchMoviesAsync(query.SearchText, region, apiKey, ct);
-            if (searched.Count > 0)
+            // Busca textual real do TMDB (search/movie) com a paginação dele; os demais filtros são aplicados por cima,
+            // mantendo a ordem de relevância do TMDB.
+            var searched = await TrySearchTmdbPageAsync(query.SearchText.Trim(), Math.Max(1, query.Page), region, apiKey, true, ct);
+            if (searched is not null)
             {
-                return new DiscoverResultDto
-                {
-                    Page = 1,
-                    TotalPages = 1,
-                    TotalResults = searched.Count,
-                    UsingLiveTmdbApi = true,
-                    AppliedFormulaSummary = $"Busca Textual TMDB: \"{query.SearchText}\" • {formulaSummary}",
-                    AppliedTmdbQueryParameters = tmdbParams,
-                    Movies = FilterMovieListLocally(searched, query, selectedVibes, providerNames, maxRuntime, releaseGte, releaseLte, minVoteAverage)
-                };
+                var withoutText = CloneQueryWithoutSearch(query);
+                searched.AppliedFormulaSummary = $"Busca Textual TMDB: \"{query.SearchText.Trim()}\" • {formulaSummary}";
+                foreach (var (k, v) in tmdbParams) searched.AppliedTmdbQueryParameters.TryAdd(k, v);
+                searched.Movies = FilterMovieListLocally(searched.Movies, withoutText, selectedVibes, providerNames, maxRuntime, releaseGte, releaseLte, minVoteAverage, rescore: false);
+                return searched;
             }
         }
 
@@ -184,29 +191,43 @@ public class TmdbHttpClientService : ITmdbService
         if (string.IsNullOrWhiteSpace(queryText))
             return CuratedMovieDataset.CloneAll();
 
+        var page = await SearchMoviesPagedAsync(queryText, 1, region, runtimeApiKey, ct);
+        return page.Movies;
+    }
+
+    public async Task<DiscoverResultDto> SearchMoviesPagedAsync(
+        string queryText,
+        int page = 1,
+        string region = "BR",
+        string? runtimeApiKey = null,
+        CancellationToken ct = default)
+    {
         region = NormalizeRegion(region);
+        page = Math.Clamp(page, 1, MovieListCatalog.MaxTmdbPages);
+        var text = (queryText ?? string.Empty).Trim();
+
         var apiKey = ResolveApiKey(runtimeApiKey);
-        if (!string.IsNullOrWhiteSpace(apiKey))
+        if (!string.IsNullOrWhiteSpace(apiKey) && text.Length > 0)
         {
-            try
-            {
-                var client = CreateAuthorizedClient(apiKey);
-                var encoded = Uri.EscapeDataString(queryText.Trim());
-                var url = $"search/movie?query={encoded}&language=pt-BR&region={region}&include_adult=false";
-                using var response = await client.GetAsync(url, ct);
-                if (response.IsSuccessStatusCode)
-                {
-                    using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-                    var movies = await ParseTmdbResultsArrayAsync(doc.RootElement, region, apiKey, new List<VibeDefinition>(), false, ct);
-                    if (movies.Count > 0) return movies;
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-            {
-                _logger.LogWarning(ex, "Falha ao consultar /search/movie na API do TMDB. Usando catálogo local.");
-            }
+            var live = await TrySearchTmdbPageAsync(text, page, region, apiKey, true, ct);
+            if (live is not null && (live.Movies.Count > 0 || live.TotalResults == 0)) return live;
         }
 
+        var curated = text.Length == 0 ? CuratedMovieDataset.CloneAll() : SearchCurated(text);
+        return new DiscoverResultDto
+        {
+            Page = page,
+            TotalPages = 1,
+            TotalResults = curated.Count,
+            UsingLiveTmdbApi = false,
+            AppliedFormulaSummary = $"Busca no catálogo curado offline: \"{text}\"",
+            AppliedTmdbQueryParameters = new Dictionary<string, string> { ["query"] = text, ["page"] = page.ToString(CultureInfo.InvariantCulture) },
+            Movies = page == 1 ? curated : new List<MovieCardDto>()
+        };
+    }
+
+    private static List<MovieCardDto> SearchCurated(string queryText)
+    {
         var q = TextNormalizer.Normalize(queryText);
         return CuratedMovieDataset.Movies
             .Where(m =>
@@ -218,6 +239,152 @@ public class TmdbHttpClientService : ITmdbService
             .Select(m => m.Clone())
             .ToList();
     }
+
+    /// <summary>Uma página de search/movie (cacheada 30 min). Null se o TMDB falhar.</summary>
+    private Task<DiscoverResultDto?> TrySearchTmdbPageAsync(string text, int page, string region, string apiKey, bool withProviders, CancellationToken ct)
+    {
+        var parameters = new Dictionary<string, string>
+        {
+            ["endpoint"] = "search/movie",
+            ["query"] = text,
+            ["language"] = "pt-BR",
+            ["region"] = region,
+            ["include_adult"] = "false",
+            ["page"] = page.ToString(CultureInfo.InvariantCulture)
+        };
+        var cacheKey = $"search|{TextNormalizer.Normalize(text)}|{page}|{region}|{withProviders}|{TmdbKeyResolver.Fingerprint(apiKey)}";
+        return GetOrCreateCachedAsync(cacheKey, () => FetchTmdbPageAsync(
+            $"search/movie?query={Uri.EscapeDataString(text)}&language=pt-BR&region={region}&include_adult=false&page={page}",
+            parameters, $"Busca Textual TMDB: \"{text}\"", region, apiKey, withProviders, ct));
+    }
+
+    public async Task<DiscoverResultDto?> GetMovieListAsync(
+        string listId,
+        int page = 1,
+        string region = "BR",
+        bool withProviders = true,
+        string? runtimeApiKey = null,
+        CancellationToken ct = default)
+    {
+        var list = MovieListCatalog.Get(listId);
+        if (list is null) return null;
+
+        region = NormalizeRegion(region);
+        page = Math.Clamp(page, 1, MovieListCatalog.MaxTmdbPages);
+        var apiKey = ResolveApiKey(runtimeApiKey);
+
+        if (!string.IsNullOrWhiteSpace(apiKey))
+        {
+            var url = list.SendsRegion
+                ? $"{list.TmdbPath}?language=pt-BR&region={region}&page={page}"
+                : $"{list.TmdbPath}?language=pt-BR&page={page}";
+            var parameters = new Dictionary<string, string>
+            {
+                ["endpoint"] = list.TmdbPath,
+                ["language"] = "pt-BR",
+                ["page"] = page.ToString(CultureInfo.InvariantCulture)
+            };
+            if (list.SendsRegion) parameters["region"] = region;
+
+            var cacheKey = $"list|{list.Id}|{page}|{region}|{withProviders}|{TmdbKeyResolver.Fingerprint(apiKey)}";
+            var live = await GetOrCreateCachedAsync(cacheKey,
+                () => FetchTmdbPageAsync(url, parameters, $"Lista TMDB: {list.Name}", region, apiKey, withProviders, ct));
+            if (live is not null && live.Movies.Count > 0) return live;
+        }
+
+        // Sem chave (ou TMDB fora do ar): catálogo curado ordenado conforme a lista, 1 página
+        IEnumerable<MovieCardDto> ordered = list.Id switch
+        {
+            "top-rated" => CuratedMovieDataset.Movies.OrderByDescending(m => m.VoteAverage).ThenByDescending(m => m.VoteCount),
+            "now-playing" or "upcoming" => CuratedMovieDataset.Movies.OrderByDescending(m => m.ReleaseYear ?? 0).ThenByDescending(m => m.VoteCount),
+            _ => CuratedMovieDataset.Movies.OrderByDescending(m => m.VoteCount).ThenByDescending(m => m.VoteAverage)
+        };
+        var movies = page == 1 ? ordered.Select(m => m.Clone()).ToList() : new List<MovieCardDto>();
+
+        return new DiscoverResultDto
+        {
+            Page = page,
+            TotalPages = 1,
+            TotalResults = CuratedMovieDataset.Movies.Count,
+            UsingLiveTmdbApi = false,
+            AppliedFormulaSummary = $"{list.Name} • catálogo curado offline (conecte uma chave do TMDB para o catálogo completo)",
+            AppliedTmdbQueryParameters = new Dictionary<string, string> { ["list"] = list.Id, ["page"] = page.ToString(CultureInfo.InvariantCulture) },
+            Movies = movies
+        };
+    }
+
+    /// <summary>GET de uma página de resultados do TMDB (results/page/total_pages/total_results) → DiscoverResultDto. Null se falhar.</summary>
+    private async Task<DiscoverResultDto?> FetchTmdbPageAsync(
+        string relativeUrl,
+        Dictionary<string, string> parameters,
+        string formulaSummary,
+        string region,
+        string apiKey,
+        bool withProviders,
+        CancellationToken ct)
+    {
+        try
+        {
+            var client = CreateAuthorizedClient(apiKey);
+            using var response = await client.GetAsync(relativeUrl, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("TMDB respondeu {Status} para {Endpoint}.", (int)response.StatusCode, parameters.GetValueOrDefault("endpoint"));
+                return null;
+            }
+
+            using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            var root = doc.RootElement;
+            var movies = await ParseTmdbResultsArrayAsync(root, region, apiKey, new List<VibeDefinition>(), false, ct, withProviders: withProviders);
+            return BuildPagedResult(root, movies, parameters, formulaSummary);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Falha ao consultar {Endpoint} no TMDB.", parameters.GetValueOrDefault("endpoint"));
+            return null;
+        }
+    }
+
+    private static DiscoverResultDto BuildPagedResult(JsonElement root, List<MovieCardDto> movies, Dictionary<string, string> parameters, string formulaSummary)
+    {
+        var totalPages = root.TryGetProperty("total_pages", out var tpEl) && tpEl.TryGetInt32(out var tp) ? tp : 1;
+        return new DiscoverResultDto
+        {
+            Page = root.TryGetProperty("page", out var pEl) && pEl.TryGetInt32(out var p) ? p : 1,
+            TotalPages = Math.Clamp(totalPages, 0, MovieListCatalog.MaxTmdbPages),
+            TotalResults = root.TryGetProperty("total_results", out var trEl) && trEl.TryGetInt32(out var tr) ? tr : movies.Count,
+            UsingLiveTmdbApi = true,
+            AppliedFormulaSummary = formulaSummary,
+            AppliedTmdbQueryParameters = parameters,
+            Movies = movies
+        };
+    }
+
+    /// <summary>Cache em memória (30 min) de páginas vivas do TMDB; devolve clones para ninguém alterar o que está no cache.</summary>
+    private async Task<DiscoverResultDto?> GetOrCreateCachedAsync(string cacheKey, Func<Task<DiscoverResultDto?>> factory)
+    {
+        if (_responseCache is not null && _responseCache.TryGetValue(cacheKey, out DiscoverResultDto? cached) && cached is not null)
+            return cached.Clone();
+
+        var fresh = await factory();
+        if (fresh is not null && fresh.Movies.Count > 0 && _responseCache is not null)
+            _responseCache.Set(cacheKey, fresh.Clone(), ResponseCacheTtl);
+        return fresh;
+    }
+
+    private static VibeDiscoverQuery CloneQueryWithoutSearch(VibeDiscoverQuery query) => new()
+    {
+        VibeIds = query.VibeIds,
+        GenreIds = query.GenreIds,
+        MaxRuntimeMinutes = query.MaxRuntimeMinutes,
+        ReleaseDecade = query.ReleaseDecade,
+        MinRating = query.MinRating,
+        SearchText = null,
+        WatchProviderFilter = query.WatchProviderFilter,
+        Region = query.Region,
+        SortBy = query.SortBy,
+        Page = query.Page
+    };
 
     public async Task<MovieCardDto?> GetMovieDetailsAsync(
         int tmdbId,
@@ -236,7 +403,7 @@ public class TmdbHttpClientService : ITmdbService
         try
         {
             var client = CreateAuthorizedClient(apiKey);
-            var url = $"movie/{tmdbId}?language=pt-BR&append_to_response=credits,keywords,videos,watch/providers&include_video_language=pt,en,null";
+            var url = $"movie/{tmdbId}?language=pt-BR&append_to_response=credits,keywords,videos,watch/providers,release_dates&include_video_language=pt,en,null";
             using var response = await client.GetAsync(url, ct);
             if (!response.IsSuccessStatusCode) return curated;
 
@@ -250,6 +417,8 @@ public class TmdbHttpClientService : ITmdbService
             card.TrailerYoutubeKey = PickTrailerKey(root);
             ParseCredits(root, card);
             ParseKeywords(root, card);
+            if (root.TryGetProperty("release_dates", out var releaseDates))
+                card.AgeRating = ParseCertification(releaseDates, region);
 
             // Vibes do catálogo curado (quando o filme é conhecido) para manter os badges
             if (curated is not null)
@@ -287,11 +456,19 @@ public class TmdbHttpClientService : ITmdbService
         return batch.TryGetValue(tmdbId, out var dto) ? dto : EmptyProviders(tmdbId, NormalizeRegion(region));
     }
 
-    public async Task<Dictionary<int, WatchProvidersDto>> GetWatchProvidersBatchAsync(
+    public Task<Dictionary<int, WatchProvidersDto>> GetWatchProvidersBatchAsync(
         IEnumerable<int> tmdbIds,
         string region = "BR",
         string? runtimeApiKey = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        GetWatchProvidersBatchCoreAsync(tmdbIds, region, runtimeApiKey, fetchMissing: true, ct);
+
+    private async Task<Dictionary<int, WatchProvidersDto>> GetWatchProvidersBatchCoreAsync(
+        IEnumerable<int> tmdbIds,
+        string region,
+        string? runtimeApiKey,
+        bool fetchMissing,
+        CancellationToken ct)
     {
         var normalizedRegion = NormalizeRegion(region);
         var ids = tmdbIds.Where(id => id > 0).Distinct().ToList();
@@ -331,7 +508,7 @@ public class TmdbHttpClientService : ITmdbService
         if (missing.Count == 0) return result;
 
         // 2) TMDB em paralelo limitado (só HTTP)
-        var apiKey = ResolveApiKey(runtimeApiKey);
+        var apiKey = fetchMissing ? ResolveApiKey(runtimeApiKey) : null;
         var fetched = new Dictionary<int, WatchProvidersDto>();
         if (!string.IsNullOrWhiteSpace(apiKey))
         {
@@ -562,7 +739,7 @@ public class TmdbHttpClientService : ITmdbService
             return new DiscoverResultDto
             {
                 Page = root.TryGetProperty("page", out var pEl) ? pEl.GetInt32() : 1,
-                TotalPages = root.TryGetProperty("total_pages", out var tpEl) ? tpEl.GetInt32() : 1,
+                TotalPages = Math.Clamp(root.TryGetProperty("total_pages", out var tpEl) ? tpEl.GetInt32() : 1, 0, MovieListCatalog.MaxTmdbPages),
                 TotalResults = root.TryGetProperty("total_results", out var trEl) ? trEl.GetInt32() : movies.Count,
                 UsingLiveTmdbApi = true,
                 AppliedFormulaSummary = formulaSummary,
@@ -584,7 +761,8 @@ public class TmdbHttpClientService : ITmdbService
         List<VibeDefinition> selectedVibes,
         bool usedKeywords,
         CancellationToken ct,
-        int take = ResultsPerPage)
+        int take = ResultsPerPage,
+        bool withProviders = true)
     {
         var list = new List<MovieCardDto>();
         if (!root.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
@@ -595,7 +773,8 @@ public class TmdbHttpClientService : ITmdbService
             list.Add(MapSingleTmdbMovie(item, selectedVibes, usedKeywords));
         }
 
-        var providers = await GetWatchProvidersBatchAsync(list.Select(m => m.TmdbId), region, apiKey, ct);
+        // withProviders=false: só o que já está no cache local (nenhuma chamada extra ao TMDB)
+        var providers = await GetWatchProvidersBatchCoreAsync(list.Select(m => m.TmdbId), region, apiKey, fetchMissing: withProviders, ct);
         foreach (var card in list)
         {
             card.WatchProviders = providers.TryGetValue(card.TmdbId, out var p) ? p : EmptyProviders(card.TmdbId, region);
@@ -643,6 +822,9 @@ public class TmdbHttpClientService : ITmdbService
         var voteCount = item.TryGetProperty("vote_count", out var vcEl) && vcEl.ValueKind == JsonValueKind.Number ? vcEl.GetInt32() : 0;
 
         var (score, matched) = ComputeVibeMatch(genreIds, voteAverage, voteCount, selectedVibes, usedKeywords);
+        var originalLanguage = item.TryGetProperty("original_language", out var olEl) && olEl.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(olEl.GetString())
+            ? olEl.GetString()
+            : null;
 
         return new MovieCardDto
         {
@@ -660,7 +842,8 @@ public class TmdbHttpClientService : ITmdbService
             GenreIds = genreIds,
             Genres = genreIds.Select(VibeCatalog.GetGenreName).Distinct().ToList(),
             MatchedVibes = matched,
-            VibeMatchScore = score
+            VibeMatchScore = score,
+            OriginalLanguage = originalLanguage
         };
     }
 
@@ -752,7 +935,7 @@ public class TmdbHttpClientService : ITmdbService
             var names = cast.EnumerateArray()
                 .Select(c => c.TryGetProperty("name", out var n) ? n.GetString() : null)
                 .Where(n => !string.IsNullOrWhiteSpace(n))
-                .Take(6)
+                .Take(8)
                 .Cast<string>()
                 .ToList();
             if (names.Count > 0) card.Cast = names;
@@ -891,7 +1074,8 @@ public class TmdbHttpClientService : ITmdbService
         int? maxRuntime,
         string? releaseGte,
         string? releaseLte,
-        double? minVoteAverage)
+        double? minVoteAverage,
+        bool rescore = true)
     {
         IEnumerable<MovieCardDto> filtered = source;
 
@@ -943,6 +1127,12 @@ public class TmdbHttpClientService : ITmdbService
             filtered = filtered.Where(m => m.WatchProviders.Flatrate.Any(p => ProviderCatalog.Matches(p, providerNames)));
         }
 
+        if (!rescore)
+        {
+            // Resultado vivo do TMDB: mantém a ordem de relevância e a pontuação calculada no mapeamento
+            return filtered.Select(m => m.Clone()).ToList();
+        }
+
         return filtered
             .Select(m =>
             {
@@ -962,26 +1152,15 @@ public class TmdbHttpClientService : ITmdbService
     private static string NormalizeRegion(string? region) =>
         string.IsNullOrWhiteSpace(region) ? "BR" : region.Trim().ToUpperInvariant();
 
-    private string? ResolveApiKey(string? runtimeApiKey)
+    /// <summary>Header &gt; chave salva (tmdb.key) &gt; configuração &gt; variável de ambiente — ver <see cref="TmdbKeyResolver"/>.</summary>
+    private string? ResolveApiKey(string? runtimeApiKey) =>
+        TmdbKeyResolver.Resolve(runtimeApiKey, _keyStore, _configuration).ApiKey;
+
+    private HttpClient CreateAuthorizedClient(string apiKey) => CreateAuthorizedClient(_httpClientFactory, apiKey);
+
+    public static HttpClient CreateAuthorizedClient(IHttpClientFactory httpClientFactory, string apiKey)
     {
-        if (!string.IsNullOrWhiteSpace(runtimeApiKey))
-            return runtimeApiKey.Trim();
-
-        var candidates = new[]
-        {
-            _configuration["Tmdb:ApiKey"],
-            _configuration["Tmdb:ReadAccessToken"],
-            Environment.GetEnvironmentVariable("TMDB__ApiKey"),
-            Environment.GetEnvironmentVariable("TMDB_API_KEY")
-        };
-
-        var configKey = candidates.FirstOrDefault(k => !string.IsNullOrWhiteSpace(k));
-        return string.IsNullOrWhiteSpace(configKey) ? null : configKey.Trim();
-    }
-
-    private HttpClient CreateAuthorizedClient(string apiKey)
-    {
-        var client = _httpClientFactory.CreateClient("TmdbClient");
+        var client = httpClientFactory.CreateClient("TmdbClient");
         client.BaseAddress ??= new Uri("https://api.themoviedb.org/3/");
 
         // JWT Read Access Token (v4) → Bearer; chave v3 (32 hex) → header interno convertido em ?api_key= pelo TmdbApiKeyQueryHandler

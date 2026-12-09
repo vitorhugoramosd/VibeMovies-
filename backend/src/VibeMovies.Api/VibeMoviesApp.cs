@@ -235,6 +235,13 @@ public static class VibeMoviesApp
 
         services.AddAuthorization();
 
+        // Chave do TMDB salva no servidor: tmdb.key na pasta de chaves (Tmdb:KeyDirectory ou a mesma do jwt.key)
+        var tmdbKeyDirectory = config["Tmdb:KeyDirectory"] is { Length: > 0 } tkd
+            ? Path.GetFullPath(tkd, builder.Environment.ContentRootPath)
+            : keyDirectory;
+        services.AddSingleton<ITmdbKeyStore>(new FileTmdbKeyStore(tmdbKeyDirectory));
+        services.AddMemoryCache();
+
         // HttpClient do TMDB
         services.AddTransient<TmdbApiKeyQueryHandler>();
         services.AddHttpClient("TmdbClient", client =>
@@ -248,6 +255,7 @@ public static class VibeMoviesApp
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IWatchlistRepository, WatchlistRepository>();
         services.AddScoped<ITmdbService, TmdbHttpClientService>();
+        services.AddScoped<ITmdbKeyValidator, TmdbKeyValidator>();
         services.AddScoped<ICinemaRadarService, CinemaRadarScraperService>();
         services.AddScoped(sp => new SurprisePickService(sp.GetRequiredService<ITmdbService>()));
         services.AddScoped<RecommendationService>();
@@ -290,12 +298,12 @@ public static class VibeMoviesApp
         app.UseAuthorization();
         app.MapControllers();
 
-        app.MapGet("/api/health", (RuntimeInfo runtime, IConfiguration configuration) => Results.Ok(new
+        app.MapGet("/api/health", (RuntimeInfo runtime, IConfiguration configuration, ITmdbKeyStore tmdbKeyStore) => Results.Ok(new
         {
             status = "Healthy",
             version = runtime.Version,
             databaseProvider = runtime.DatabaseProvider,
-            usingLiveTmdb = HasConfiguredTmdbKey(configuration),
+            usingLiveTmdb = HasConfiguredTmdbKey(configuration, tmdbKeyStore),
             frontendServed = runtime.FrontendDistPath is not null,
             timestamp = DateTime.UtcNow
         }));
@@ -320,14 +328,9 @@ public static class VibeMoviesApp
         }
     }
 
-    public static bool HasConfiguredTmdbKey(IConfiguration configuration) =>
-        new[]
-        {
-            configuration["Tmdb:ApiKey"],
-            configuration["Tmdb:ReadAccessToken"],
-            Environment.GetEnvironmentVariable("TMDB__ApiKey"),
-            Environment.GetEnvironmentVariable("TMDB_API_KEY")
-        }.Any(k => !string.IsNullOrWhiteSpace(k));
+    /// <summary>true quando há chave do TMDB no servidor (arquivo tmdb.key, configuração ou variável de ambiente).</summary>
+    public static bool HasConfiguredTmdbKey(IConfiguration configuration, ITmdbKeyStore? keyStore = null) =>
+        TmdbKeyResolver.Resolve(null, keyStore, configuration).HasKey;
 
     public static bool IsAllowedOrigin(string origin, IReadOnlySet<string> configured)
     {

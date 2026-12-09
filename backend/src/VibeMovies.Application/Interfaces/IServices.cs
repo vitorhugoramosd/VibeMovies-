@@ -22,6 +22,47 @@ public interface ITmdbService
 
     /// <summary>Provedores de vários filmes de uma vez (cache lido em uma consulta, chamadas ao TMDB em paralelo limitado).</summary>
     Task<Dictionary<int, WatchProvidersDto>> GetWatchProvidersBatchAsync(IEnumerable<int> tmdbIds, string region = "BR", string? runtimeApiKey = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// Lista do TMDB (trending, popular, top-rated, now-playing, upcoming) paginada (20 por página, até 500 páginas).
+    /// Sem chave: catálogo curado ordenado conforme a lista (1 página). Nulo quando a lista não existe.
+    /// </summary>
+    Task<DiscoverResultDto?> GetMovieListAsync(string listId, int page = 1, string region = "BR", bool withProviders = true, string? runtimeApiKey = null, CancellationToken ct = default);
+
+    /// <summary>Busca textual paginada (TMDB search/movie); sem chave, busca no catálogo curado (1 página).</summary>
+    Task<DiscoverResultDto> SearchMoviesPagedAsync(string queryText, int page = 1, string region = "BR", string? runtimeApiKey = null, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Chave do TMDB salva no servidor (arquivo <c>tmdb.key</c> na pasta de chaves, ao lado do <c>jwt.key</c>),
+/// para o app desktop, o modo web e o Jarvis usarem o catálogo completo sem enviar header.
+/// </summary>
+public interface ITmdbKeyStore
+{
+    /// <summary>Chave salva (cacheada em memória) ou null.</summary>
+    string? GetKey();
+
+    /// <summary>Grava a chave (substitui a anterior) e invalida o cache.</summary>
+    void SaveKey(string apiKey);
+
+    /// <summary>Remove a chave salva. true se havia um arquivo.</summary>
+    bool DeleteKey();
+
+    /// <summary>Caminho completo do arquivo da chave.</summary>
+    string FilePath { get; }
+}
+
+public enum TmdbKeyCheckResult
+{
+    Valid,
+    Invalid,
+    Unreachable
+}
+
+/// <summary>Valida uma chave do TMDB (v3 de 32 hex via ?api_key= ou token v4 "eyJ…" via Bearer) contra a API real.</summary>
+public interface ITmdbKeyValidator
+{
+    Task<TmdbKeyCheckResult> ValidateAsync(string apiKey, CancellationToken ct = default);
 }
 
 public interface ICinemaRadarService

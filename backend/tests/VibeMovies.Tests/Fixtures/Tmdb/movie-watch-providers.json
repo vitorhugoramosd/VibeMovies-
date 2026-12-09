@@ -1,0 +1,35 @@
+{
+ "id": 603,
+ "results": {
+  "BR": {
+   "link": "https://www.themoviedb.org/movie/603-the-matrix/watch?locale=BR",
+   "flatrate": [
+    {
+     "logo_path": "/netflix.jpg",
+     "provider_id": 8,
+     "provider_name": "Netflix",
+     "display_priority": 3
+    }
+   ],
+   "rent": [
+    {
+     "logo_path": "/apple.jpg",
+     "provider_id": 2,
+     "provider_name": "Apple TV",
+     "display_priority": 6
+    }
+   ]
+  },
+  "US": {
+   "link": "https://www.themoviedb.org/movie/603-the-matrix/watch?locale=US",
+   "flatrate": [
+    {
+     "logo_path": "/max.jpg",
+     "provider_id": 1899,
+     "provider_name": "Max",
+     "display_priority": 2
+    }
+   ]
+  }
+ }
+}
