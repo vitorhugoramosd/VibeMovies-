@@ -15,10 +15,10 @@ export const PROFILE_PROVIDERS: string[] = [
 export const FILTER_PROVIDERS: string[] = [...PROFILE_PROVIDERS, 'MUBI'];
 
 export const RUNTIME_OPTIONS: { label: string; value: number | null }[] = [
-  { label: 'Qualquer', value: null },
-  { label: '≤ 90 min', value: 90 },
-  { label: '≤ 120 min', value: 120 },
-  { label: '≤ 150 min', value: 150 }
+  { label: 'Qualquer duração', value: null },
+  { label: 'Até 90 min', value: 90 },
+  { label: 'Até 2 h', value: 120 },
+  { label: 'Até 2h30', value: 150 }
 ];
 
 export const DECADE_OPTIONS: { label: string; value: number | null }[] = [
@@ -33,16 +33,16 @@ export const DECADE_OPTIONS: { label: string; value: number | null }[] = [
 
 export const MIN_RATING_OPTIONS: { label: string; value: number | null }[] = [
   { label: 'Qualquer nota', value: null },
-  { label: 'Nota ≥ 6', value: 6 },
-  { label: 'Nota ≥ 7', value: 7 },
-  { label: 'Nota ≥ 8', value: 8 }
+  { label: '3 estrelas ou mais', value: 6 },
+  { label: '3,5 estrelas ou mais', value: 7 },
+  { label: '4 estrelas ou mais', value: 8 }
 ];
 
 export const SORT_OPTIONS: { label: string; value: SortOption }[] = [
-  { label: 'Mais populares', value: 'popularity.desc' },
-  { label: 'Melhor avaliados', value: 'vote_average.desc' },
-  { label: 'Mais recentes', value: 'primary_release_date.desc' },
-  { label: 'Mais antigos', value: 'primary_release_date.asc' }
+  { label: 'Popularidade', value: 'popularity.desc' },
+  { label: 'Nota', value: 'vote_average.desc' },
+  { label: 'Lançamento (recentes)', value: 'primary_release_date.desc' },
+  { label: 'Lançamento (antigos)', value: 'primary_release_date.asc' }
 ];
 
 export const DEFAULT_CITIES = [
@@ -53,9 +53,6 @@ export const DEFAULT_CITIES = [
   'Porto Alegre/RS',
   'Rio de Janeiro/RJ'
 ];
-
-// Sem pré-seleção: os ids de vibe do modo offline e da API são diferentes.
-export const DEFAULT_VIBES: string[] = [];
 
 /** Normalises provider names so "Apple TV" matches "Apple TV+", "HBO Max" matches "Max", etc. */
 export function normalizeProvider(name: string): string {

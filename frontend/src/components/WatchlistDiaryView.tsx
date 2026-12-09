@@ -1,22 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import {
-  Bookmark,
-  CheckCircle2,
-  Download,
-  FileJson,
-  Loader2,
-  Search,
-  Sparkles,
-  Star,
-  Trash2,
-  UserCheck,
-  X
-} from 'lucide-react';
+import { MessageSquareText, Pencil, Search, Trash2, X } from 'lucide-react';
 import { AuthResponseDto, WatchlistItem, WatchlistStatsDto, WatchlistType } from '../types/api';
 import { AuthForm } from './AuthForm';
 import { PosterImage } from './PosterImage';
 import { StateMessage } from './StateMessage';
 import { StatsDashboard } from './StatsDashboard';
+import { Stars } from './ui';
 
 type DiarySort = 'date-desc' | 'date-asc' | 'rating-desc' | 'rating-asc' | 'title-asc';
 
@@ -28,6 +17,8 @@ const SORTS: { value: DiarySort; label: string }[] = [
   { value: 'title-asc', label: 'Título (A–Z)' }
 ];
 
+const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
 interface WatchlistDiaryViewProps {
   user: AuthResponseDto | null;
   items: WatchlistItem[];
@@ -36,6 +27,7 @@ interface WatchlistDiaryViewProps {
   onUpdateItem: (id: string, type: WatchlistType, rating?: number, notes?: string) => Promise<void>;
   onDeleteItem: (id: string) => Promise<void>;
   onExport: (format: 'csv' | 'json') => Promise<void>;
+  onOpenMovie: (tmdbId: number) => void;
 }
 
 function itemDate(i: WatchlistItem): number {
@@ -47,8 +39,10 @@ function normalize(text: string): string {
   return text
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '');
+    .replace(/[\u0300-\u036f]/g, '');
 }
+
+const CONTAINER = 'max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8';
 
 export const WatchlistDiaryView: React.FC<WatchlistDiaryViewProps> = ({
   user,
@@ -57,11 +51,12 @@ export const WatchlistDiaryView: React.FC<WatchlistDiaryViewProps> = ({
   loading,
   onUpdateItem,
   onDeleteItem,
-  onExport
+  onExport,
+  onOpenMovie
 }) => {
   const [activeTab, setActiveTab] = useState<WatchlistType>(WatchlistType.Watched);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editRating, setEditRating] = useState<number>(5);
+  const [editRating, setEditRating] = useState<number>(0);
   const [editNotes, setEditNotes] = useState<string>('');
   const [sort, setSort] = useState<DiarySort>('date-desc');
   const [query, setQuery] = useState('');
@@ -101,10 +96,26 @@ export const WatchlistDiaryView: React.FC<WatchlistDiaryViewProps> = ({
     return sorted;
   }, [items, activeTab, query, sort]);
 
+  /** Month groups for the diary table (only meaningful when sorted by date). */
+  const groups = useMemo(() => {
+    const byDate = sort === 'date-desc' || sort === 'date-asc';
+    const out: { key: string; month: string; year: number; rows: WatchlistItem[] }[] = [];
+    for (const item of visibleItems) {
+      const d = new Date(itemDate(item));
+      const key = byDate ? `${d.getFullYear()}-${d.getMonth()}` : 'all';
+      const last = out[out.length - 1];
+      if (last?.key === key) last.rows.push(item);
+      else out.push({ key, month: MONTHS[d.getMonth()], year: d.getFullYear(), rows: [item] });
+    }
+    return { byDate, list: out };
+  }, [visibleItems, sort]);
+
   if (!user) {
     return (
-      <div className="max-w-md mx-auto my-6 sm:my-10 p-6 sm:p-8 rounded-3xl bg-[#12141F] border border-slate-800 shadow-2xl">
-        <AuthForm titleId="diary-auth-title" />
+      <div className={CONTAINER}>
+        <div className="max-w-sm mx-auto my-6 sm:my-10 p-6 rounded bg-ink-800 border border-ink-600">
+          <AuthForm titleId="diary-auth-title" />
+        </div>
       </div>
     );
   }
@@ -118,289 +129,317 @@ export const WatchlistDiaryView: React.FC<WatchlistDiaryViewProps> = ({
     }
   };
 
+  const startEdit = (item: WatchlistItem) => {
+    setEditingId(item.id);
+    setEditRating(item.personalRating || 0);
+    setEditNotes(item.personalNotes || '');
+  };
+
+  const editor = (item: WatchlistItem) => (
+    <div className="mt-2 space-y-2 max-w-md">
+      <div className="flex items-center gap-2" role="group" aria-label="Sua nota">
+        {[1, 2, 3, 4, 5].map((st) => (
+          <button
+            key={st}
+            type="button"
+            onClick={() => setEditRating(st === editRating ? 0 : st)}
+            aria-label={`${st} estrela${st > 1 ? 's' : ''}`}
+            aria-pressed={st === editRating}
+            className={`text-xl leading-none ${st <= editRating ? 'text-go' : 'text-ink-500 hover:text-ink-300'}`}
+          >
+            ★
+          </button>
+        ))}
+      </div>
+      <label htmlFor={`notes-${item.id}`} className="sr-only">
+        Anotação
+      </label>
+      <textarea
+        id={`notes-${item.id}`}
+        rows={2}
+        value={editNotes}
+        onChange={(e) => setEditNotes(e.target.value)}
+        placeholder="Anotação"
+        className="field text-[13px] py-1.5"
+      />
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={async () => {
+            await onUpdateItem(item.id, WatchlistType.Watched, editRating || undefined, editNotes.trim() || undefined);
+            setEditingId(null);
+          }}
+          className="btn-primary py-1"
+        >
+          Salvar
+        </button>
+        <button type="button" onClick={() => setEditingId(null)} className="btn-ghost py-1">
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+
+  const tab = (type: WatchlistType, label: string, count: number) => {
+    const active = activeTab === type;
+    return (
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active}
+        onClick={() => {
+          setActiveTab(type);
+          setEditingId(null);
+        }}
+        className={`label text-[12px] pb-2 -mb-px border-b-2 transition-colors ${
+          active ? 'text-white border-go' : 'text-ink-300 border-transparent hover:text-white'
+        }`}
+      >
+        {label} <span className="text-ink-400 font-normal">{count}</span>
+      </button>
+    );
+  };
+
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">Diário de Bordo</h1>
-          <p className="flex items-center gap-1.5 text-xs text-slate-400 mt-1 min-w-0">
-            <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-            <span className="truncate">
-              Logado como <strong className="text-white">{user.name}</strong> ({user.email})
-            </span>
-          </p>
+    <div className={`${CONTAINER} space-y-10`}>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="font-serif text-[30px] sm:text-[36px] font-semibold text-white leading-tight">Diário</h1>
+          <p className="text-sm text-ink-300 truncate">de {user.name}</p>
         </div>
-        <div className="flex gap-2">
+        <p className="text-[13px] text-ink-300">
+          Exportar:{' '}
           <button
             type="button"
             onClick={() => handleExport('csv')}
             disabled={exporting !== null || items.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 disabled:opacity-50"
+            className="link disabled:opacity-50"
           >
-            {exporting === 'csv' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            )}
-            Exportar CSV
+            {exporting === 'csv' ? 'gerando…' : 'CSV'}
           </button>
+          {' · '}
           <button
             type="button"
             onClick={() => handleExport('json')}
             disabled={exporting !== null || items.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 disabled:opacity-50"
+            className="link disabled:opacity-50"
           >
-            {exporting === 'json' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <FileJson className="w-3.5 h-3.5" aria-hidden="true" />
-            )}
-            Exportar JSON
+            {exporting === 'json' ? 'gerando…' : 'JSON'}
           </button>
-        </div>
+        </p>
       </div>
 
       {loading && items.length === 0 ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" aria-hidden="true">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-6" aria-hidden="true">
           {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="h-24 rounded-2xl skeleton" />
+            <div key={n} className="h-12 rounded-sm skeleton" />
           ))}
         </div>
       ) : (
         <StatsDashboard stats={stats} />
       )}
 
-      {/* Tabs + tools */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-800 pb-4">
-        <div className="flex gap-2" role="group" aria-label="Listas do diário">
-          <button
-            type="button"
-            aria-pressed={activeTab === WatchlistType.Watched}
-            onClick={() => setActiveTab(WatchlistType.Watched)}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${
-              activeTab === WatchlistType.Watched
-                ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-950/50'
-                : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-            }`}
-          >
-            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-            Já Vi ({watchedCount})
-          </button>
-          <button
-            type="button"
-            aria-pressed={activeTab === WatchlistType.WantToWatch}
-            onClick={() => setActiveTab(WatchlistType.WantToWatch)}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${
-              activeTab === WatchlistType.WantToWatch
-                ? 'bg-violet-600 text-white shadow-lg shadow-violet-950/50'
-                : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-            }`}
-          >
-            <Bookmark className="w-4 h-4" aria-hidden="true" />
-            Quero Ver ({wantCount})
-          </button>
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative sm:w-64">
-            <label htmlFor="diary-search" className="sr-only">
-              Buscar no diário
-            </label>
-            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-            <input
-              id="diary-search"
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar título, gênero ou nota..."
-              className="w-full pl-9 pr-8 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 [&::-webkit-search-cancel-button]:hidden"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                aria-label="Limpar busca do diário"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-white"
-              >
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            )}
+      <div>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-ink-600">
+          <div role="tablist" aria-label="Listas" className="flex gap-6">
+            {tab(WatchlistType.Watched, 'Já vi', watchedCount)}
+            {tab(WatchlistType.WantToWatch, 'Quero ver', wantCount)}
           </div>
-          <label htmlFor="diary-sort" className="sr-only">
-            Ordenar diário
-          </label>
-          <select
-            id="diary-sort"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as DiarySort)}
-            className="rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 focus:outline-none focus:border-violet-500"
-          >
-            {SORTS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {/* Items */}
-      {visibleItems.length === 0 ? (
-        query ? (
-          <StateMessage
-            title="Nada encontrado no diário"
-            description={<>Nenhum filme desta lista combina com &ldquo;{query}&rdquo;.</>}
-            actionLabel="Limpar busca"
-            onAction={() => setQuery('')}
-          />
-        ) : (
-          <StateMessage
-            title="Nenhum filme nesta lista ainda"
-            description={
-              <>
-                Explore o buscador por Vibe e clique em &ldquo;Quero Ver&rdquo; ou &ldquo;Já Vi&rdquo; para construir seu
-                diário cinematográfico.
-              </>
-            }
-          />
-        )
-      ) : (
-        <ul className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-          {visibleItems.map((item) => (
-            <li
-              key={item.id}
-              className="p-3 sm:p-5 rounded-2xl bg-[#12141F] border border-slate-800 flex gap-3 sm:gap-4 min-w-0"
-            >
-              <PosterImage
-                src={item.posterPath}
-                alt={`Pôster de ${item.title}`}
-                fallbackTitle={item.title}
-                className="w-20 sm:w-28 h-32 sm:h-40 object-cover rounded-xl shrink-0"
+          <div className="flex gap-2 pb-2">
+            <div className="relative flex-1 sm:w-52">
+              <label htmlFor="diary-search" className="sr-only">
+                Buscar no diário
+              </label>
+              <input
+                id="diary-search"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Filtrar"
+                className="w-full rounded-sm bg-ink-700 pl-7 pr-7 py-1 text-[13px] text-ink-50 placeholder-ink-400 focus:outline-none focus:bg-ink-600 [&::-webkit-search-cancel-button]:hidden"
               />
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-400" aria-hidden="true" />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="Limpar filtro"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 p-1 text-ink-300 hover:text-white"
+                >
+                  <X className="w-3 h-3" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <label htmlFor="diary-sort" className="sr-only">
+              Ordenar
+            </label>
+            <select
+              id="diary-sort"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as DiarySort)}
+              className="rounded-sm bg-ink-700 px-2 py-1 text-[13px] text-ink-100 focus:outline-none"
+            >
+              {SORTS.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
-              <div className="flex-1 min-w-0 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="font-display font-bold text-base sm:text-lg text-white leading-tight">{item.title}</h3>
-                      <span className="text-xs text-slate-400 break-words">
-                        {item.releaseYear} • {item.genresCsv}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteItem(item.id)}
-                      aria-label={`Remover ${item.title} do Diário`}
-                      title="Remover do Diário"
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
-                    >
-                      <Trash2 className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  </div>
-
-                  {item.listType === WatchlistType.Watched && (
-                    <div className="mt-2 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span className="sr-only">Nota {item.personalRating || 5} de 5</span>
-                        {[1, 2, 3, 4, 5].map((s) => (
-                          <Star
-                            key={s}
-                            aria-hidden="true"
-                            className={`w-4 h-4 ${
-                              s <= (item.personalRating || 5) ? 'fill-amber-400 text-amber-400' : 'text-slate-700'
-                            }`}
+        {visibleItems.length === 0 ? (
+          query ? (
+            <StateMessage title="Nada encontrado" description={<>Nenhum filme combina com &ldquo;{query}&rdquo;.</>} actionLabel="Limpar filtro" onAction={() => setQuery('')} />
+          ) : activeTab === WatchlistType.Watched ? (
+            <StateMessage title="Seu diário está vazio" description="Marque um filme como visto para ele aparecer aqui." />
+          ) : (
+            <StateMessage title="Sua lista está vazia" description="Use “Quero ver” nos filmes que chamarem sua atenção." />
+          )
+        ) : activeTab === WatchlistType.Watched ? (
+          <table className="w-full text-left border-collapse">
+            <caption className="sr-only">Filmes vistos</caption>
+            <thead>
+              <tr className="label text-[10px] text-ink-400 border-b border-ink-700">
+                <th scope="col" className="hidden sm:table-cell py-2 w-20 font-semibold">
+                  Mês
+                </th>
+                <th scope="col" className="py-2 w-10 sm:w-12 font-semibold text-center">
+                  Dia
+                </th>
+                <th scope="col" className="py-2 font-semibold" colSpan={2}>
+                  Filme
+                </th>
+                <th scope="col" className="hidden sm:table-cell py-2 w-28 font-semibold">
+                  Nota
+                </th>
+                <th scope="col" className="hidden sm:table-cell py-2 w-10 font-semibold">
+                  <span className="sr-only">Anotação</span>
+                </th>
+                <th scope="col" className="py-2 w-16 font-semibold">
+                  <span className="sr-only">Ações</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups.list.map((group) =>
+                group.rows.map((item, idx) => {
+                  const d = new Date(itemDate(item));
+                  const editing = editingId === item.id;
+                  return (
+                    <tr key={item.id} className={`align-top ${idx === 0 ? 'border-t border-ink-600' : 'border-t border-ink-700/70'}`}>
+                      {idx === 0 && (
+                        <td rowSpan={group.rows.length} className="hidden sm:table-cell py-3 pr-2">
+                          {groups.byDate && (
+                            <div className="w-14 rounded-sm bg-ink-700 text-center py-1">
+                              <div className="label text-[11px] text-ink-50">{group.month}</div>
+                              <div className="text-[11px] text-ink-300">{group.year}</div>
+                            </div>
+                          )}
+                        </td>
+                      )}
+                      <td className="py-3 text-center">
+                        <span className="font-serif text-xl sm:text-2xl text-ink-100 tabular-nums leading-none">{d.getDate()}</span>
+                        {!groups.byDate && <span className="block text-[10px] text-ink-400 uppercase">{MONTHS[d.getMonth()]}</span>}
+                      </td>
+                      <td className="py-2 w-12 pr-2 sm:pr-3">
+                        <button type="button" onClick={() => onOpenMovie(item.tmdbMovieId)} aria-label={`Abrir ${item.title}`} tabIndex={-1}>
+                          <PosterImage
+                            src={item.posterPath}
+                            alt=""
+                            fallbackTitle={item.title}
+                            className="w-9 sm:w-10 aspect-[2/3] object-cover rounded-sm ring-1 ring-white/10"
                           />
-                        ))}
-                        {item.watchedAt && (
-                          <span className="text-[11px] text-slate-400 ml-1">
-                            Assistido em {new Date(item.watchedAt).toLocaleDateString('pt-BR')}
+                        </button>
+                      </td>
+                      <td className="py-3 min-w-0">
+                        <button type="button" onClick={() => onOpenMovie(item.tmdbMovieId)} className="text-left">
+                          <span className="font-serif text-[17px] font-semibold text-white hover:text-azure leading-snug">{item.title}</span>{' '}
+                          <span className="text-[13px] text-ink-300">{item.releaseYear}</span>
+                        </button>
+                        <div className="sm:hidden mt-0.5 text-sm">
+                          {item.personalRating ? <Stars value={item.personalRating} /> : null}
+                        </div>
+                        {item.personalNotes && !editing && (
+                          <p className="mt-1 text-[13px] text-ink-300 line-clamp-2 sm:hidden">{item.personalNotes}</p>
+                        )}
+                        {editing && editor(item)}
+                      </td>
+                      <td className="hidden sm:table-cell py-3 text-[15px]">
+                        {item.personalRating ? <Stars value={item.personalRating} /> : <span className="text-ink-500 text-xs">—</span>}
+                      </td>
+                      <td className="hidden sm:table-cell py-3">
+                        {item.personalNotes && (
+                          <span title={item.personalNotes} className="text-ink-300">
+                            <MessageSquareText className="w-4 h-4" aria-hidden="true" />
+                            <span className="sr-only">Anotação: {item.personalNotes}</span>
                           </span>
                         )}
-                      </div>
-                      {item.personalNotes && (
-                        <p className="text-xs text-slate-300 italic bg-slate-900/90 p-2.5 rounded-xl border border-slate-800 break-words">
-                          &ldquo;{item.personalNotes}&rdquo;
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {item.listType === WatchlistType.WantToWatch && (
-                    <p className="text-xs text-slate-400 line-clamp-2 mt-2">{item.overview}</p>
-                  )}
-                </div>
-
-                <div className="pt-3 mt-3 border-t border-slate-800/80">
-                  {editingId === item.id ? (
-                    <div className="w-full space-y-2">
-                      <div className="flex items-center gap-0.5" role="group" aria-label="Sua nota">
-                        {[1, 2, 3, 4, 5].map((st) => (
+                      </td>
+                      <td className="py-3">
+                        <div className="flex justify-end gap-0.5">
                           <button
-                            key={st}
                             type="button"
-                            onClick={() => setEditRating(st)}
-                            aria-label={`${st} estrela${st > 1 ? 's' : ''}`}
-                            aria-pressed={st === editRating}
-                            className="p-1 rounded"
+                            onClick={() => (editing ? setEditingId(null) : startEdit(item))}
+                            aria-label={`Editar nota de ${item.title}`}
+                            title="Editar"
+                            className="p-1.5 rounded-sm text-ink-400 hover:text-white"
                           >
-                            <Star
-                              aria-hidden="true"
-                              className={`w-4 h-4 ${st <= editRating ? 'fill-amber-400 text-amber-400' : 'text-slate-600'}`}
-                            />
+                            <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
-                        ))}
-                      </div>
-                      <label htmlFor={`notes-${item.id}`} className="sr-only">
-                        Sua crítica pessoal
-                      </label>
-                      <input
-                        id={`notes-${item.id}`}
-                        type="text"
-                        value={editNotes}
-                        onChange={(e) => setEditNotes(e.target.value)}
-                        placeholder="Sua crítica pessoal..."
-                        className="w-full rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1 text-xs text-white focus:outline-none focus:border-violet-500"
-                      />
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await onUpdateItem(item.id, WatchlistType.Watched, editRating, editNotes);
-                            setEditingId(null);
-                          }}
-                          className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
-                        >
-                          Salvar Avaliação
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingId(null)}
-                          className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs"
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingId(item.id);
-                        setEditRating(item.personalRating || 5);
-                        setEditNotes(item.personalNotes || '');
-                      }}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                      {item.listType === WatchlistType.Watched ? 'Editar Nota / Crítica' : 'Marcar como Já Vi e Avaliar'}
-                    </button>
-                  )}
+                          <button
+                            type="button"
+                            onClick={() => onDeleteItem(item.id)}
+                            aria-label={`Remover ${item.title} do diário`}
+                            title="Remover"
+                            className="p-1.5 rounded-sm text-ink-400 hover:text-tangerine"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        ) : (
+          <ul className="pt-5 grid grid-cols-3 min-[480px]:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-x-2 sm:gap-x-3 gap-y-5">
+            {visibleItems.map((item) => (
+              <li key={item.id} className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => onOpenMovie(item.tmdbMovieId)}
+                  aria-label={`${item.title}${item.releaseYear ? ` (${item.releaseYear})` : ''}`}
+                  className="block w-full aspect-[2/3] rounded overflow-hidden bg-ink-700 relative after:absolute after:inset-0 after:rounded after:ring-1 after:ring-inset after:ring-white/[0.12] hover:after:ring-2 hover:after:ring-go"
+                >
+                  <PosterImage src={item.posterPath} alt="" fallbackTitle={item.title} className="w-full h-full object-cover" />
+                </button>
+                <p className="mt-1.5 text-[12px] text-ink-100 leading-tight line-clamp-1">{item.title}</p>
+                <div className="flex gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => onUpdateItem(item.id, WatchlistType.Watched, undefined, undefined)}
+                    className="text-ink-300 hover:text-go"
+                    aria-label={`Marcar ${item.title} como visto`}
+                  >
+                    Vi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteItem(item.id)}
+                    className="text-ink-300 hover:text-tangerine"
+                    aria-label={`Remover ${item.title} da lista`}
+                  >
+                    Remover
+                  </button>
                 </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 };

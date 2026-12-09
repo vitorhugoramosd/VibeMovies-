@@ -8,7 +8,7 @@ interface AuthModalProps {
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => (
-  <Modal open={open} onClose={onClose} labelledBy="auth-modal-title" panelClassName="w-full max-w-md p-6 sm:p-8">
+  <Modal open={open} onClose={onClose} labelledBy="auth-modal-title" panelClassName="w-full max-w-sm p-6">
     <AuthForm titleId="auth-modal-title" onSuccess={onClose} />
   </Modal>
 );

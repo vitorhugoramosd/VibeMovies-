@@ -1,22 +1,31 @@
-import React, { useEffect, useState } from 'react';
-import { Heart } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api, isAbortError } from '../services/api';
-import { AuthResponseDto, MovieCardDto, WatchlistItem } from '../types/api';
-import { MovieCarousel } from './MovieCarousel';
+import { AuthResponseDto, MovieCardDto, WatchlistItem, WatchlistType } from '../types/api';
+import { PosterRow } from './PosterRow';
+import { stripEmoji } from './ui';
 
 interface ForYouRowProps {
   user: AuthResponseDto | null;
   watchlist: WatchlistItem[];
   /** Changes whenever the diary changes, so recommendations refresh. */
   watchlistVersion: number;
+  entryByMovieId: Map<number, WatchlistItem>;
   onSelectMovie: (movie: MovieCardDto) => void;
+  onQuickSave: (movie: MovieCardDto, type: WatchlistType) => void;
 }
 
-/** "Para você" row — only rendered for logged-in users with at least one recommendation. */
-export const ForYouRow: React.FC<ForYouRowProps> = ({ user, watchlist, watchlistVersion, onSelectMovie }) => {
+/** "Para você" — only rendered for logged-in users with at least one recommendation. */
+export const ForYouRow: React.FC<ForYouRowProps> = ({
+  user,
+  watchlist,
+  watchlistVersion,
+  entryByMovieId,
+  onSelectMovie,
+  onQuickSave
+}) => {
   const [movies, setMovies] = useState<MovieCardDto[]>([]);
   const [loading, setLoading] = useState(true);
-  const watchlistRef = React.useRef(watchlist);
+  const watchlistRef = useRef(watchlist);
   watchlistRef.current = watchlist;
 
   const userKey = user ? `${user.userId}:${user.token}` : '';
@@ -43,27 +52,17 @@ export const ForYouRow: React.FC<ForYouRowProps> = ({ user, watchlist, watchlist
     return () => controller.abort();
   }, [userKey, watchlistVersion]);
 
-  if (!user || (!loading && movies.length === 0)) return null;
+  if (!user) return null;
 
   return (
-    <section
-      aria-labelledby="for-you-title"
-      className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-fuchsia-950/30 via-[#12141F] to-[#12141F] border border-fuchsia-500/20 space-y-3"
-    >
-      <div className="flex items-center gap-2">
-        <Heart className="w-4 h-4 text-fuchsia-400 fill-fuchsia-400" aria-hidden="true" />
-        <h2 id="for-you-title" className="font-display font-bold text-lg text-white">
-          Para você
-        </h2>
-        <span className="text-xs text-slate-400 hidden sm:inline">com base no seu Diário de Bordo</span>
-      </div>
-      <MovieCarousel
-        label="Recomendações para você"
-        movies={movies}
-        loading={loading}
-        onSelect={onSelectMovie}
-        subtitleFor={(m) => m.recommendationReason}
-      />
-    </section>
+    <PosterRow
+      title="Para você"
+      movies={movies}
+      loading={loading}
+      onSelect={onSelectMovie}
+      onQuickSave={onQuickSave}
+      entryByMovieId={entryByMovieId}
+      captionFor={(m) => stripEmoji(m.recommendationReason)}
+    />
   );
 };

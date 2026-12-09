@@ -1,30 +1,35 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, getStoredTmdbKey, isBackendOffline, subscribeConnectivity } from './services/api';
-import { DiscoverFilters, GenreDto, MovieCardDto, VibeDefinition, WatchlistType } from './types/api';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { api, isBackendOffline, subscribeConnectivity } from './services/api';
+import { DiscoverFilters, GenreDto, MovieCardDto, MovieListKind, VibeDefinition, WatchlistType } from './types/api';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider, useToast } from './context/ToastContext';
 import { useDebounce } from './hooks/useDebounce';
-import { useDiscover } from './hooks/useDiscover';
 import { useWatchlist } from './hooks/useWatchlist';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
-import { buildQueryString, emptyFilters, readFiltersFromUrl, readMovieIdFromUrl, replaceUrl } from './lib/urlState';
+import {
+  buildQueryString,
+  emptyFilters,
+  readFiltersFromUrl,
+  readListFromUrl,
+  readMovieIdFromUrl,
+  replaceUrl
+} from './lib/urlState';
 import { STORAGE_KEYS, storageGet, storageSet } from './lib/storage';
 import { Header, MainView } from './components/Header';
-import { VibeFilterBar } from './components/VibeFilterBar';
-import { FilterPanel } from './components/FilterPanel';
-import { MovieGrid } from './components/MovieGrid';
-import { ForYouRow } from './components/ForYouRow';
+import { FilmsView } from './components/FilmsView';
 import { MovieDetailsModal } from './components/MovieDetailsModal';
 import { SurpriseModal } from './components/SurpriseModal';
 import { CinemaRadarView } from './components/CinemaRadarView';
 import { WatchlistDiaryView } from './components/WatchlistDiaryView';
 import { AuthModal } from './components/AuthModal';
-import { TmdbKeyModal } from './components/TmdbKeyModal';
+import { TmdbSettingsPanel } from './components/TmdbSettingsPanel';
 import { ProfilePanel } from './components/ProfilePanel';
 
 const VIEWS: MainView[] = ['discover', 'radar', 'diary'];
 
 function readLastView(): MainView {
+  // Deep links to a list or filters always land on "Filmes".
+  if (window.location.search.length > 1 && !readMovieIdFromUrl()) return 'discover';
   const stored = storageGet(STORAGE_KEYS.lastView);
   return VIEWS.includes(stored as MainView) ? (stored as MainView) : 'discover';
 }
@@ -37,19 +42,18 @@ const AppShell: React.FC = () => {
   const [vibes, setVibes] = useState<VibeDefinition[]>([]);
   const [genres, setGenres] = useState<GenreDto[]>([]);
   const [filters, setFilters] = useState<DiscoverFilters>(() => readFiltersFromUrl());
+  const [list, setList] = useState<MovieListKind | null>(() => readListFromUrl());
   const [reloadToken, setReloadToken] = useState(0);
   const [selectedMovie, setSelectedMovie] = useState<MovieCardDto | null>(null);
   const [offline, setOffline] = useState(isBackendOffline);
-  const [hasTmdbKey, setHasTmdbKey] = useState(() => Boolean(getStoredTmdbKey()));
-  // Read once: the URL sync effect below rewrites the querystring right after mount.
+  const [tmdbConnected, setTmdbConnected] = useState(false);
   const [initialMovieId] = useState(() => readMovieIdFromUrl());
 
   const [surpriseOpen, setSurpriseOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
-  const [keyOpen, setKeyOpen] = useState(false);
-
-  const searchRef = useRef<HTMLInputElement>(null);
+  const [tmdbOpen, setTmdbOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(() => Boolean(readFiltersFromUrl().search));
 
   const watchlist = useWatchlist(user, initializing);
   const myProviders = user?.myProviders ?? [];
@@ -64,22 +68,20 @@ const AppShell: React.FC = () => {
     }),
     [filters, debouncedSearch, user, myProviders.length]
   );
-  const discover = useDiscover(appliedFilters, reloadToken);
 
-  // Catalog metadata + connectivity badge.
   useEffect(() => {
     api.getVibes().then(setVibes);
     api.getGenres().then(setGenres);
+    api.getTmdbSettings().then((s) => setTmdbConnected(s.configured && s.valid !== false));
     return subscribeConnectivity(setOffline);
   }, []);
 
-  // Deep link: ?movie={id} opens the details modal on load.
+  // Deep link: ?movie={id} opens the details on load.
   useEffect(() => {
-    const movieId = initialMovieId;
-    if (!movieId) return;
+    if (!initialMovieId) return;
     const controller = new AbortController();
     api
-      .getMovie(movieId, controller.signal)
+      .getMovie(initialMovieId, controller.signal)
       .then(setSelectedMovie)
       .catch(() => {
         if (!controller.signal.aborted) toast('Filme do link não encontrado.', 'error');
@@ -87,10 +89,13 @@ const AppShell: React.FC = () => {
     return () => controller.abort();
   }, [initialMovieId, toast]);
 
-  // Keep the querystring in sync (shareable filters + open movie).
+  // Keep the querystring in sync (shareable filters, list and open movie).
   useEffect(() => {
-    replaceUrl(buildQueryString(appliedFilters, selectedMovie?.tmdbId ?? null));
-  }, [appliedFilters, selectedMovie]);
+    const onFilms = activeView === 'discover';
+    replaceUrl(
+      buildQueryString(onFilms ? appliedFilters : emptyFilters(), selectedMovie?.tmdbId ?? null, onFilms ? list : null)
+    );
+  }, [appliedFilters, selectedMovie, list, activeView]);
 
   const changeView = useCallback((view: MainView) => {
     setActiveView(view);
@@ -99,10 +104,20 @@ const AppShell: React.FC = () => {
   }, []);
 
   const patchFilters = useCallback((patch: Partial<DiscoverFilters>) => {
+    setList(null);
     setFilters((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  const handleSearchChange = useCallback(
+    (value: string) => {
+      patchFilters({ search: value });
+      if (activeView !== 'discover') changeView('discover');
+    },
+    [patchFilters, activeView, changeView]
+  );
+
   const toggleVibe = useCallback((id: string) => {
+    setList(null);
     setFilters((prev) => ({
       ...prev,
       vibes: prev.vibes.includes(id) ? prev.vibes.filter((v) => v !== id) : [...prev.vibes, id]
@@ -111,20 +126,21 @@ const AppShell: React.FC = () => {
 
   const clearAllFilters = useCallback(() => setFilters(emptyFilters()), []);
 
+  const openList = useCallback((kind: MovieListKind | null) => {
+    setList(kind);
+    window.scrollTo({ top: 0 });
+  }, []);
+
   const handleSaveWatchlist = useCallback(
     async (movie: MovieCardDto, type: WatchlistType, rating?: number, notes?: string) => {
       if (!user) {
         setAuthOpen(true);
-        toast('Entre na sua conta para salvar filmes no Diário.', 'info');
+        toast('Entre na sua conta para usar o diário.', 'info');
         return;
       }
       try {
         await watchlist.save(movie, type, rating, notes);
-        toast(
-          type === WatchlistType.Watched
-            ? `"${movie.title}" registrado em Já Vi!`
-            : `"${movie.title}" salvo na lista Quero Ver!`
-        );
+        toast(type === WatchlistType.Watched ? `${movie.title} — registrado no diário.` : `${movie.title} — na lista Quero ver.`);
       } catch (err) {
         toast(err instanceof Error ? err.message : 'Não foi possível salvar.', 'error');
       }
@@ -139,103 +155,88 @@ const AppShell: React.FC = () => {
     [handleSaveWatchlist]
   );
 
+  const openMovieById = useCallback(
+    (id: number) => {
+      api
+        .getMovie(id)
+        .then(setSelectedMovie)
+        .catch(() => toast('Não foi possível abrir este filme.', 'error'));
+    },
+    [toast]
+  );
+
   const openSurprise = useCallback(() => setSurpriseOpen(true), []);
 
   const focusSearch = useCallback(() => {
-    const focus = () => {
-      searchRef.current?.focus();
-      searchRef.current?.select();
-    };
-    if (activeView !== 'discover') {
-      changeView('discover');
-      window.setTimeout(focus, 50);
-    } else focus();
-  }, [activeView, changeView]);
+    const desktop = document.getElementById('header-search') as HTMLInputElement | null;
+    if (desktop && desktop.offsetParent !== null) {
+      desktop.focus();
+      desktop.select();
+      return;
+    }
+    setMobileSearchOpen(true);
+    window.setTimeout(() => document.getElementById('header-search-mobile')?.focus(), 30);
+  }, []);
 
   useKeyboardShortcuts({ '/': focusSearch, s: openSurprise });
 
   return (
-    <div className="min-h-screen bg-[#090A0F] text-slate-100 flex flex-col overflow-x-clip">
+    <div className="min-h-screen bg-ink-900 text-ink-200 flex flex-col overflow-x-clip">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-violet-600 focus:text-white focus:text-sm focus:font-bold"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:px-3 focus:py-2 focus:rounded focus:bg-go focus:text-white focus:text-sm"
       >
         Pular para o conteúdo
       </a>
 
       <Header
         activeView={activeView}
-        onChangeView={changeView}
+        onChangeView={(v) => {
+          if (v === 'discover' && activeView === 'discover') {
+            setList(null);
+          }
+          changeView(v);
+        }}
         user={user}
-        watchlistCount={watchlist.items.length}
-        hasTmdbKey={hasTmdbKey}
         offline={offline}
-        onOpenTmdbKey={() => setKeyOpen(true)}
+        tmdbConnected={tmdbConnected}
+        search={filters.search}
+        onSearchChange={handleSearchChange}
+        onSurprise={openSurprise}
+        onOpenTmdb={() => setTmdbOpen(true)}
         onOpenProfile={() => setProfileOpen(true)}
         onOpenLogin={() => setAuthOpen(true)}
         onLogout={() => {
           logout();
-          toast('Sessão encerrada.', 'info');
+          toast('Você saiu da conta.', 'info');
         }}
+        mobileSearchOpen={mobileSearchOpen}
+        onMobileSearchOpenChange={setMobileSearchOpen}
       />
 
-      <main id="main-content" className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8" tabIndex={-1}>
+      <main id="main-content" className="flex-1 w-full" tabIndex={-1}>
         {activeView === 'discover' && (
-          <div className="space-y-6 sm:space-y-8">
-            <VibeFilterBar
-              vibes={vibes}
-              selectedVibes={filters.vibes}
-              onToggleVibe={toggleVibe}
-              onSurprise={openSurprise}
-            />
-
-            <ForYouRow
-              user={user}
-              watchlist={watchlist.items}
-              watchlistVersion={watchlist.version}
-              onSelectMovie={setSelectedMovie}
-            />
-
-            <FilterPanel
-              ref={searchRef}
-              filters={filters}
-              genres={genres}
-              result={discover.result}
-              isLoggedIn={Boolean(user)}
-              myProviders={myProviders}
-              onChange={patchFilters}
-              onClear={clearAllFilters}
-              onOpenProfile={() => setProfileOpen(true)}
-            />
-
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="font-display font-bold text-lg text-white">Resultados</h2>
-              <span className="text-xs text-slate-400" aria-live="polite">
-                {discover.loading
-                  ? 'Buscando...'
-                  : discover.result
-                    ? `${discover.result.totalResults} filme${discover.result.totalResults === 1 ? '' : 's'}${
-                        discover.result.usingLiveTmdbApi ? ' • TMDB ao vivo' : ''
-                      }`
-                    : ''}
-              </span>
-            </div>
-
-            <MovieGrid
-              movies={discover.movies}
-              loading={discover.loading}
-              loadingMore={discover.loadingMore}
-              error={discover.error}
-              hasMore={discover.hasMore}
-              totalResults={discover.result?.totalResults}
-              entryByMovieId={watchlist.entryByMovieId}
-              onSelectMovie={setSelectedMovie}
-              onQuickSave={quickSave}
-              onLoadMore={discover.loadMore}
-              onRetry={discover.retry}
-              onClearFilters={clearAllFilters}
-            />
-          </div>
+          <FilmsView
+            user={user}
+            filters={filters}
+            appliedFilters={appliedFilters}
+            list={list}
+            vibes={vibes}
+            genres={genres}
+            reloadToken={reloadToken}
+            watchlist={watchlist.items}
+            watchlistVersion={watchlist.version}
+            entryByMovieId={watchlist.entryByMovieId}
+            onOpenList={openList}
+            onChangeFilters={patchFilters}
+            onToggleVibe={toggleVibe}
+            onClearFilters={clearAllFilters}
+            onSelectMovie={setSelectedMovie}
+            onQuickSave={quickSave}
+            onSurprise={openSurprise}
+            onOpenProfile={() => setProfileOpen(true)}
+            onOpenTmdb={() => setTmdbOpen(true)}
+          />
         )}
 
         {activeView === 'radar' && (
@@ -248,18 +249,18 @@ const AppShell: React.FC = () => {
             items={watchlist.items}
             stats={watchlist.stats}
             loading={watchlist.loading}
+            onOpenMovie={openMovieById}
             onUpdateItem={async (id, type, rating, notes) => {
               await watchlist.update(id, type, rating, notes);
-              toast('Avaliação atualizada no Diário!');
+              toast('Diário atualizado.');
             }}
             onDeleteItem={async (id) => {
               await watchlist.remove(id);
-              toast('Filme removido do Diário.', 'info');
+              toast('Removido do diário.', 'info');
             }}
             onExport={async (format) => {
               try {
                 await api.exportWatchlist(format, watchlist.items);
-                toast(`Diário exportado em ${format.toUpperCase()}!`);
               } catch (err) {
                 toast(err instanceof Error ? err.message : 'Falha ao exportar.', 'error');
               }
@@ -268,10 +269,17 @@ const AppShell: React.FC = () => {
         )}
       </main>
 
-      <footer className="border-t border-slate-800/80 py-5 text-center text-[11px] text-slate-500 px-4">
-        Atalhos: <kbd className="font-mono px-1 rounded bg-slate-800 text-slate-300">/</kbd> buscar •{' '}
-        <kbd className="font-mono px-1 rounded bg-slate-800 text-slate-300">S</kbd> me surpreenda •{' '}
-        <kbd className="font-mono px-1 rounded bg-slate-800 text-slate-300">Esc</kbd> fechar janelas
+      <footer className="border-t border-ink-700 mt-6">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 text-xs text-ink-400 flex flex-col sm:flex-row sm:justify-between gap-3">
+          <p>
+            Dados de filmes e de onde assistir: TMDB e JustWatch. O VibeMovies usa a API do TMDB, mas não é endossado
+            nem certificado pelo TMDB.
+          </p>
+          <p className="shrink-0">
+            <kbd className="font-sans text-ink-200">/</kbd> buscar · <kbd className="font-sans text-ink-200">S</kbd> me
+            surpreenda · <kbd className="font-sans text-ink-200">Esc</kbd> fechar
+          </p>
+        </div>
       </footer>
 
       <MovieDetailsModal
@@ -279,17 +287,14 @@ const AppShell: React.FC = () => {
         watchlistEntry={selectedMovie ? watchlist.entryByMovieId.get(selectedMovie.tmdbId) : undefined}
         onClose={() => setSelectedMovie(null)}
         onSelectMovie={setSelectedMovie}
-        onSaveWatchlist={async (m, type, rating, notes) => {
-          await handleSaveWatchlist(m, type, rating, notes);
-          if (user) setSelectedMovie(null);
-        }}
+        onSaveWatchlist={handleSaveWatchlist}
       />
 
       <SurpriseModal
         open={surpriseOpen}
         onClose={() => setSurpriseOpen(false)}
         filters={appliedFilters}
-        posterPool={discover.movies}
+        posterPool={[]}
         onOpenDetails={(m) => {
           setSurpriseOpen(false);
           setSelectedMovie(m);
@@ -300,13 +305,14 @@ const AppShell: React.FC = () => {
         }}
       />
 
-      <TmdbKeyModal
-        open={keyOpen}
-        onClose={() => setKeyOpen(false)}
-        onSaved={(hasKey) => {
-          setHasTmdbKey(hasKey);
+      <TmdbSettingsPanel
+        open={tmdbOpen}
+        onClose={() => setTmdbOpen(false)}
+        onChanged={(s) => {
+          setTmdbConnected(s.configured && s.valid !== false);
           setReloadToken((t) => t + 1);
-          toast(hasKey ? 'Chave da API TMDB configurada!' : 'Usando catálogo inteligente integrado.');
+          api.getVibes().then(setVibes);
+          api.getGenres().then(setGenres);
         }}
       />
 

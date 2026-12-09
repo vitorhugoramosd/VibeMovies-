@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Loader2, LogIn } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
@@ -9,8 +9,7 @@ interface AuthFormProps {
   titleId?: string;
 }
 
-const inputClass =
-  'w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-violet-500';
+const inputClass = 'field';
 
 /** Login / register form shared by the AuthModal and the Diary view. */
 export const AuthForm: React.FC<AuthFormProps> = ({ onSuccess, titleId = 'auth-form-title' }) => {
@@ -31,10 +30,10 @@ export const AuthForm: React.FC<AuthFormProps> = ({ onSuccess, titleId = 'auth-f
     try {
       if (isRegisterMode) {
         const auth = await register(name, email, password, city);
-        toast(`Conta criada para ${auth.name}!`);
+        toast(`Conta criada. Bem-vindo(a), ${auth.name}.`);
       } else {
         const auth = await login(email, password);
-        toast(`Bem-vindo(a), ${auth.name}!`);
+        toast(`Olá, ${auth.name}.`);
       }
       onSuccess?.();
     } catch (err) {
@@ -45,19 +44,20 @@ export const AuthForm: React.FC<AuthFormProps> = ({ onSuccess, titleId = 'auth-f
   };
 
   return (
-    <div className="space-y-6">
-      <div className="text-center space-y-2">
-        <div className="w-12 h-12 rounded-2xl bg-violet-600/20 border border-violet-500/40 flex items-center justify-center mx-auto text-violet-400">
-          <LogIn className="w-6 h-6" aria-hidden="true" />
-        </div>
-        <h2 id={titleId} className="font-display text-2xl font-bold text-white">
-          {isRegisterMode ? 'Criar Conta no Diário' : 'Entrar no Diário de Bordo'}
+    <div className="space-y-5">
+      <div className="space-y-1">
+        <h2 id={titleId} className="font-serif text-2xl font-semibold text-white">
+          {isRegisterMode ? 'Criar conta' : 'Entrar'}
         </h2>
-        <p className="text-xs text-slate-400">Autenticação JWT persistida no banco de dados PostgreSQL / EF Core.</p>
+        <p className="text-sm text-ink-300">
+          {isRegisterMode
+            ? 'Leva meio minuto. Seu diário fica guardado na sua conta.'
+            : 'Para guardar o que você viu e o que quer ver.'}
+        </p>
       </div>
 
       {error && (
-        <div role="alert" className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+        <div role="alert" className="text-sm text-tangerine">
           {error}
         </div>
       )}
@@ -66,8 +66,8 @@ export const AuthForm: React.FC<AuthFormProps> = ({ onSuccess, titleId = 'auth-f
         {isRegisterMode && (
           <>
             <div>
-              <label htmlFor="auth-name" className="text-xs font-semibold text-slate-300 block mb-1">
-                Seu Nome
+              <label htmlFor="auth-name" className="text-xs text-ink-200 block mb-1">
+                Nome
               </label>
               <input
                 id="auth-name"
@@ -81,8 +81,8 @@ export const AuthForm: React.FC<AuthFormProps> = ({ onSuccess, titleId = 'auth-f
               />
             </div>
             <div>
-              <label htmlFor="auth-city" className="text-xs font-semibold text-slate-300 block mb-1">
-                Sua Cidade (para o Radar de Cinemas)
+              <label htmlFor="auth-city" className="text-xs text-ink-200 block mb-1">
+                Cidade (para a aba Cinemas)
               </label>
               <input
                 id="auth-city"
@@ -97,7 +97,7 @@ export const AuthForm: React.FC<AuthFormProps> = ({ onSuccess, titleId = 'auth-f
         )}
 
         <div>
-          <label htmlFor="auth-email" className="text-xs font-semibold text-slate-300 block mb-1">
+          <label htmlFor="auth-email" className="text-xs text-ink-200 block mb-1">
             E-mail
           </label>
           <input
@@ -113,7 +113,7 @@ export const AuthForm: React.FC<AuthFormProps> = ({ onSuccess, titleId = 'auth-f
         </div>
 
         <div>
-          <label htmlFor="auth-password" className="text-xs font-semibold text-slate-300 block mb-1">
+          <label htmlFor="auth-password" className="text-xs text-ink-200 block mb-1">
             Senha
           </label>
           <input
@@ -130,23 +130,23 @@ export const AuthForm: React.FC<AuthFormProps> = ({ onSuccess, titleId = 'auth-f
         <button
           type="submit"
           disabled={submitting}
-          className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-white font-bold text-sm shadow-lg shadow-violet-900/40 transition-all"
+          className="btn-primary w-full py-2"
         >
           {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-          {isRegisterMode ? 'Cadastrar e Entrar' : 'Entrar com JWT'}
+          {isRegisterMode ? 'Criar conta' : 'Entrar'}
         </button>
       </form>
 
-      <div className="pt-4 border-t border-slate-800 text-center">
+      <div className="pt-4 border-t border-ink-600 text-center">
         <button
           type="button"
           onClick={() => {
             setIsRegisterMode(!isRegisterMode);
             setError(null);
           }}
-          className="text-xs text-violet-400 hover:text-violet-300 font-medium"
+          className="text-sm text-ink-200 hover:text-white"
         >
-          {isRegisterMode ? 'Já possui conta? Faça login' : 'Não tem conta? Cadastre-se gratuitamente'}
+          {isRegisterMode ? 'Já tem conta? Entrar' : 'Não tem conta? Criar uma'}
         </button>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bookmark, Dices, Info, Loader2, Star, Volume2 } from 'lucide-react';
+import { Dices, Loader2, Plus, Volume2 } from 'lucide-react';
+import { movieMeta, Rating, stripEmoji } from './ui';
 import { Modal } from './Modal';
 import { PosterImage } from './PosterImage';
 import { api, DiscoverParams, isAbortError } from '../services/api';
@@ -17,7 +18,7 @@ interface SurpriseModalProps {
 }
 
 const MAX_EXCLUDED = 15;
-const SPIN_MS = 1700;
+const SPIN_MS = 1100;
 
 function prefersReducedMotion(): boolean {
   try {
@@ -124,42 +125,29 @@ export const SurpriseModal: React.FC<SurpriseModalProps> = ({
   const shuffleMovie = pool[shuffleIndex % pool.length];
 
   return (
-    <Modal open={open} onClose={onClose} labelledBy="surprise-title" panelClassName="w-full max-w-lg p-5 sm:p-7">
+    <Modal open={open} onClose={onClose} labelledBy="surprise-title" panelClassName="w-full max-w-lg p-5 sm:p-6">
       <div className="space-y-5">
-        <div className="flex items-center gap-2 pr-10">
-          <Dices className="w-5 h-5 text-fuchsia-400" aria-hidden="true" />
-          <h2 id="surprise-title" className="font-display font-bold text-xl text-white">
-            Me surpreenda
-          </h2>
-        </div>
+        <h2 id="surprise-title" className="flex items-center gap-2 pr-10 label text-ink-100">
+          <Dices className="w-4 h-4" aria-hidden="true" />
+          Me surpreenda
+        </h2>
 
         <div aria-live="polite" className="sr-only">
-          {phase === 'spinning' ? 'Sorteando um filme...' : pick ? `Sorteado: ${pick.movie.title}. ${pick.reason}` : ''}
+          {phase === 'spinning' ? 'Sorteando um filme…' : pick ? `Sorteado: ${pick.movie.title}. ${pick.reason}` : ''}
         </div>
 
         {phase === 'error' ? (
-          <div role="alert" className="p-4 rounded-2xl bg-red-950/30 border border-red-500/30 text-sm text-red-200">
+          <p role="alert" className="text-sm text-tangerine">
             {error}
-          </div>
+          </p>
         ) : (
-          <div className="flex flex-col sm:flex-row gap-5 items-center sm:items-start">
-            <div className="relative w-40 sm:w-44 shrink-0 aspect-[2/3] rounded-2xl overflow-hidden border border-slate-700 shadow-2xl shadow-fuchsia-950/40">
+          <div className="flex flex-col min-[420px]:flex-row gap-5 items-center min-[420px]:items-start">
+            <div className="relative w-36 sm:w-40 shrink-0 aspect-[2/3] rounded overflow-hidden ring-1 ring-white/15 bg-ink-700">
               {phase === 'spinning' ? (
-                <>
-                  <PosterImage
-                    key={shuffleMovie.tmdbId}
-                    src={shuffleMovie.posterUrl}
-                    alt=""
-                    eager
-                    className="w-full h-full object-cover blur-[1px] scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent flex items-end justify-center pb-3">
-                    <Loader2 className="w-6 h-6 text-white animate-spin" aria-hidden="true" />
-                  </div>
-                </>
+                <PosterImage key={shuffleMovie.tmdbId} src={shuffleMovie.posterUrl} alt="" eager className="w-full h-full object-cover opacity-60" />
               ) : (
                 pick && (
-                  <div className="w-full h-full animate-reveal">
+                  <div className="w-full h-full animate-fade-in">
                     <PosterImage
                       src={pick.movie.posterUrl}
                       alt={`Pôster de ${pick.movie.title}`}
@@ -172,39 +160,32 @@ export const SurpriseModal: React.FC<SurpriseModalProps> = ({
               )}
             </div>
 
-            <div className="flex-1 min-w-0 space-y-3 text-center sm:text-left">
+            <div className="flex-1 min-w-0 space-y-2 text-center min-[420px]:text-left">
               {phase === 'spinning' || !pick ? (
                 <>
-                  <p className="text-sm font-semibold text-slate-300">Embaralhando o catálogo…</p>
-                  <div className="h-5 w-3/4 rounded skeleton mx-auto sm:mx-0" />
-                  <div className="h-3 w-full rounded skeleton" />
-                  <div className="h-3 w-5/6 rounded skeleton" />
+                  <p className="text-sm text-ink-300">Escolhendo…</p>
+                  <div className="h-6 w-3/4 rounded-sm skeleton mx-auto min-[420px]:mx-0" />
+                  <div className="h-3 w-full rounded-sm skeleton" />
+                  <div className="h-3 w-5/6 rounded-sm skeleton" />
                 </>
               ) : (
-                <div className="space-y-3 animate-slide-up">
-                  <div>
-                    <h3 className="font-display text-2xl font-extrabold text-white leading-tight">{pick.movie.title}</h3>
-                    <p className="text-xs text-slate-400 mt-1 flex flex-wrap items-center justify-center sm:justify-start gap-x-2">
-                      {pick.movie.releaseYear && <span>{pick.movie.releaseYear}</span>}
-                      {pick.movie.runtimeMinutes && <span>• {pick.movie.runtimeMinutes} min</span>}
-                      <span className="inline-flex items-center gap-0.5 text-amber-400 font-bold">
-                        • <Star className="w-3 h-3 fill-amber-400" aria-hidden="true" />
-                        {pick.movie.voteAverage.toFixed(1)}
-                      </span>
-                    </p>
-                  </div>
-                  {pick.movie.tagline && <p className="text-sm italic text-violet-300">&ldquo;{pick.movie.tagline}&rdquo;</p>}
-                  <p className="text-sm text-slate-200 leading-relaxed p-3 rounded-xl bg-fuchsia-950/30 border border-fuchsia-500/20">
-                    {pick.reason}
+                <div className="space-y-2 animate-fade-in">
+                  <h3 className="font-serif text-2xl font-semibold text-white leading-tight">{pick.movie.title}</h3>
+                  <p className="text-[13px] text-ink-200">
+                    {movieMeta(pick.movie)}
+                    {pick.movie.voteAverage > 0 && (
+                      <>
+                        {' · '}
+                        <Rating value={pick.movie.voteAverage} />
+                      </>
+                    )}
                   </p>
+                  {pick.movie.tagline && <p className="font-serif italic text-ink-100">{pick.movie.tagline}</p>}
+                  <p className="text-sm text-ink-200 leading-relaxed">{stripEmoji(pick.reason)}</p>
                   {canSpeak && pick.spokenText && (
-                    <button
-                      type="button"
-                      onClick={speak}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white"
-                    >
+                    <button type="button" onClick={speak} className="inline-flex items-center gap-1.5 text-xs text-ink-300 hover:text-white">
                       <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      Ouvir sugestão
+                      Ouvir
                     </button>
                   )}
                 </div>
@@ -213,25 +194,17 @@ export const SurpriseModal: React.FC<SurpriseModalProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-4 border-t border-slate-800">
-          <button
-            type="button"
-            onClick={spin}
-            disabled={phase === 'spinning'}
-            data-autofocus
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-sm font-semibold text-white"
-          >
-            <Dices className="w-4 h-4" aria-hidden="true" />
+        <div className="flex flex-wrap justify-end gap-2 pt-4 border-t border-ink-600">
+          <button type="button" onClick={spin} disabled={phase === 'spinning'} data-autofocus className="btn-secondary">
             Outro
           </button>
           <button
             type="button"
             disabled={!pick || phase !== 'revealed'}
             onClick={() => pick && onOpenDetails(pick.movie)}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-sm font-semibold text-white"
+            className="btn-secondary"
           >
-            <Info className="w-4 h-4" aria-hidden="true" />
-            Ver detalhes
+            Detalhes
           </button>
           <button
             type="button"
@@ -245,9 +218,9 @@ export const SurpriseModal: React.FC<SurpriseModalProps> = ({
                 setSaving(false);
               }
             }}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-sm font-bold text-white"
+            className="btn-primary"
           >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Bookmark className="w-4 h-4" aria-hidden="true" />}
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Plus className="w-4 h-4" aria-hidden="true" />}
             Quero ver
           </button>
         </div>

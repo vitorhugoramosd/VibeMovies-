@@ -1,5 +1,6 @@
-import { DiscoverFilters, SortOption } from '../types/api';
-import { DEFAULT_VIBES, SORT_OPTIONS } from './constants';
+import { DiscoverFilters, MovieListKind, SortOption } from '../types/api';
+import { SORT_OPTIONS } from './constants';
+import { MOVIE_LISTS } from './movieLists';
 
 export const DEFAULT_SORT: SortOption = 'popularity.desc';
 
@@ -17,7 +18,20 @@ export function emptyFilters(): DiscoverFilters {
   };
 }
 
-const FILTER_KEYS = ['vibes', 'genres', 'maxRuntime', 'decade', 'minRating', 'q', 'provider', 'mine', 'sort'];
+/** True when any filter differs from the default (the home page shows rows instead of a grid). */
+export function hasActiveFilters(f: DiscoverFilters): boolean {
+  return (
+    f.vibes.length > 0 ||
+    f.genres.length > 0 ||
+    f.maxRuntime !== null ||
+    f.decade !== null ||
+    f.minRating !== null ||
+    f.search.trim() !== '' ||
+    f.providers.length > 0 ||
+    f.onlyMyProviders ||
+    f.sortBy !== DEFAULT_SORT
+  );
+}
 
 function parseNumber(value: string | null): number | null {
   if (!value) return null;
@@ -32,13 +46,9 @@ function parseList(value: string | null): string[] {
     .filter(Boolean);
 }
 
-/** Reads filters from the querystring. Uses the default vibe when no filter key is present. */
+/** Reads filters from the querystring. */
 export function readFiltersFromUrl(search: string = window.location.search): DiscoverFilters {
   const params = new URLSearchParams(search);
-  const hasAny = FILTER_KEYS.some((k) => params.has(k));
-  const base = emptyFilters();
-  if (!hasAny) return { ...base, vibes: [...DEFAULT_VIBES] };
-
   const sort = params.get('sort');
   return {
     vibes: parseList(params.get('vibes')),
@@ -59,9 +69,19 @@ export function readMovieIdFromUrl(search: string = window.location.search): num
   return parseNumber(new URLSearchParams(search).get('movie'));
 }
 
-/** Builds the querystring that represents the given filters (+ optional open movie). */
-export function buildQueryString(filters: DiscoverFilters, movieId: number | null): string {
+export function readListFromUrl(search: string = window.location.search): MovieListKind | null {
+  const value = new URLSearchParams(search).get('list');
+  return MOVIE_LISTS.some((l) => l.kind === value) ? (value as MovieListKind) : null;
+}
+
+/** Builds the querystring that represents the given filters (+ optional "see all" list and open movie). */
+export function buildQueryString(
+  filters: DiscoverFilters,
+  movieId: number | null,
+  list: MovieListKind | null = null
+): string {
   const params = new URLSearchParams();
+  if (list) params.set('list', list);
   if (filters.vibes.length) params.set('vibes', filters.vibes.join(','));
   if (filters.genres.length) params.set('genres', filters.genres.join(','));
   if (filters.maxRuntime) params.set('maxRuntime', String(filters.maxRuntime));
@@ -71,11 +91,9 @@ export function buildQueryString(filters: DiscoverFilters, movieId: number | nul
   if (filters.providers.length) params.set('provider', filters.providers.join(','));
   if (filters.onlyMyProviders) params.set('mine', '1');
   if (filters.sortBy !== DEFAULT_SORT) params.set('sort', filters.sortBy);
-  // An explicitly empty filter set still needs a marker, otherwise a reload would re-apply the default vibe.
-  if ([...params.keys()].length === 0) params.set('vibes', '');
   if (movieId) params.set('movie', String(movieId));
-  // Keep commas readable in shared links.
-  return `?${params.toString().replace(/%2C/gi, ',')}`;
+  const qs = params.toString().replace(/%2C/gi, ',');
+  return qs ? `?${qs}` : '';
 }
 
 export function replaceUrl(queryString: string): void {

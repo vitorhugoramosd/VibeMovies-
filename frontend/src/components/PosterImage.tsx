@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Film } from 'lucide-react';
 
 interface PosterImageProps {
   src?: string | null;
@@ -10,7 +9,7 @@ interface PosterImageProps {
   eager?: boolean;
 }
 
-/** Lazy-loaded poster with a styled placeholder when the URL is missing or broken. */
+/** Lazy-loaded image with a plain placeholder when the URL is missing or broken. */
 export const PosterImage: React.FC<PosterImageProps> = ({
   src,
   alt,
@@ -25,14 +24,11 @@ export const PosterImage: React.FC<PosterImageProps> = ({
     return (
       <div
         role="img"
-        aria-label={alt}
-        className={`flex flex-col items-center justify-center gap-2 p-3 text-center bg-gradient-to-br from-violet-950/80 via-slate-900 to-[#0B0D14] text-slate-400 ${className}`}
+        aria-label={alt || fallbackTitle || 'Sem imagem'}
+        className={`flex items-center justify-center p-2 text-center bg-ink-700 ${className}`}
       >
-        <Film className="w-7 h-7 text-violet-400/70" aria-hidden="true" />
         {fallbackTitle && (
-          <span className="text-[11px] font-semibold leading-tight line-clamp-3 text-slate-300">
-            {fallbackTitle}
-          </span>
+          <span className="font-serif text-[13px] leading-tight line-clamp-4 text-ink-200">{fallbackTitle}</span>
         )}
       </div>
     );

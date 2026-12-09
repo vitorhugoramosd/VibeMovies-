@@ -1,20 +1,10 @@
+import { RefreshCw } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  CalendarDays,
-  Clock,
-  ExternalLink,
-  MapPin,
-  Radar,
-  RefreshCw,
-  Sparkles,
-  Star,
-  Ticket
-} from 'lucide-react';
 import { api, isAbortError } from '../services/api';
 import { CinemaRadarResponseDto, CinemaSessionDto, MovieCardDto } from '../types/api';
 import { DEFAULT_CITIES } from '../lib/constants';
 import { PosterImage } from './PosterImage';
+import { formatRuntime, Rating } from './ui';
 import { StateMessage } from './StateMessage';
 
 interface CinemaRadarViewProps {
@@ -165,127 +155,86 @@ export const CinemaRadarView: React.FC<CinemaRadarViewProps> = ({ defaultCity = 
   const filtersActive = audio !== 'all' || rooms.length > 0;
   const todayLabel = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
 
-  const chip = (active: boolean) =>
-    `px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-      active
-        ? 'bg-violet-600 text-white shadow-lg shadow-violet-900/40'
-        : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700 border border-slate-700'
-    }`;
+  const toggle = (active: boolean) =>
+    `text-[13px] transition-colors ${active ? 'text-white font-semibold underline underline-offset-4 decoration-go' : 'text-ink-300 hover:text-white'}`;
+  const fmt = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const cityOptions = cities.some((c) => c.toLowerCase() === selectedCity.toLowerCase()) ? cities : [selectedCity, ...cities];
 
   return (
-    <div className="space-y-6 sm:space-y-8">
-      {/* Header Banner */}
-      <div className="p-5 sm:p-8 rounded-3xl bg-gradient-to-br from-violet-950/50 via-[#12141F] to-[#12141F] border border-violet-500/30 shadow-xl">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-2xl min-w-0">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-violet-500/20 text-violet-300 border border-violet-500/30">
-              <Radar className="w-3.5 h-3.5 animate-pulse shrink-0" aria-hidden="true" />
-              Radar Em Cartaz • TMDB Now Playing + Scraper
-            </div>
-            <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-white">Radar de Cinemas Locais</h1>
-            <p className="text-sm text-slate-300">
-              Cruza os filmes marcados como <span className="text-violet-300 font-semibold">Now Playing (Em Cartaz)</span> no
-              TMDB com a grade de salas e horários extraída via{' '}
-              <code className="text-xs bg-slate-900 px-1.5 py-0.5 rounded text-emerald-400">HtmlAgilityPack</code> para redes
-              locais como GNC Cinemas, Cinemark e Cinépolis.
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-3 w-full lg:w-auto lg:min-w-[280px] lg:max-w-sm">
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-violet-400" aria-hidden="true" />
-              Cidade: <span className="text-white normal-case">{selectedCity}</span>
-            </p>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Cidades">
-              {cities.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => handleCitySelect(c)}
-                  aria-pressed={selectedCity.toLowerCase() === c.toLowerCase()}
-                  className={chip(selectedCity.toLowerCase() === c.toLowerCase())}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-            <form onSubmit={handleCustomCitySubmit} className="flex gap-2">
-              <label htmlFor="radar-city" className="sr-only">
-                Outra cidade
-              </label>
-              <input
-                id="radar-city"
-                type="text"
-                value={customCityInput}
-                onChange={(e) => setCustomCityInput(e.target.value)}
-                placeholder="Outra cidade (ex: Blumenau/SC)..."
-                className="flex-1 min-w-0 rounded-xl bg-slate-900/90 border border-slate-700 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-violet-500"
-              />
-              <button
-                type="submit"
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-violet-600 text-xs font-semibold text-white transition-colors"
-              >
-                Buscar
-              </button>
-            </form>
-          </div>
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-ink-600 pb-4">
+        <div className="min-w-0">
+          <h1 className="font-serif text-[30px] sm:text-[36px] font-semibold text-white leading-tight">Cinemas</h1>
+          <p className="text-sm text-ink-300 first-letter:uppercase">
+            {todayLabel}
+            {radarData ? ` · ${radarData.city}${radarData.state ? `/${radarData.state}` : ''}` : ''}
+          </p>
         </div>
 
-        {radarData && (
-          <div className="mt-5 pt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-            <span className="flex items-center gap-1.5 min-w-0">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
-              <span className="min-w-0 break-words">
-                Fonte: <strong className="text-slate-200">{radarData.scraperSource}</strong>
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={() => loadRadar(selectedCity)}
-              className="inline-flex items-center gap-1.5 text-violet-400 hover:text-violet-300 font-medium"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-              Atualizar Horários
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="radar-city-select" className="sr-only">
+            Cidade
+          </label>
+          <select
+            id="radar-city-select"
+            value={selectedCity}
+            onChange={(e) => handleCitySelect(e.target.value)}
+            className="rounded-sm bg-ink-700 px-2 py-1.5 text-[13px] text-ink-50 focus:outline-none"
+          >
+            {cityOptions.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <form onSubmit={handleCustomCitySubmit} className="flex gap-1">
+            <label htmlFor="radar-city" className="sr-only">
+              Outra cidade
+            </label>
+            <input
+              id="radar-city"
+              type="text"
+              value={customCityInput}
+              onChange={(e) => setCustomCityInput(e.target.value)}
+              placeholder="Outra cidade (Blumenau/SC)"
+              className="w-48 min-w-0 rounded-sm bg-ink-700 px-2 py-1.5 text-[13px] text-ink-50 placeholder-ink-400 focus:outline-none focus:bg-ink-600"
+            />
+            <button type="submit" className="btn-secondary py-1.5">
+              Ir
             </button>
-          </div>
-        )}
+          </form>
+          <button
+            type="button"
+            onClick={() => loadRadar(selectedCity)}
+            aria-label="Atualizar horários"
+            title="Atualizar"
+            className="p-1.5 text-ink-300 hover:text-white"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       {radarData?.isSimulatedSchedule && (
-        <div
-          role="note"
-          className="flex items-start gap-3 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-200"
-        >
-          <AlertTriangle className="w-5 h-5 shrink-0 text-amber-400 mt-0.5" aria-hidden="true" />
-          <div className="text-xs sm:text-sm">
-            <strong className="block font-bold text-amber-100">Horários ilustrativos — confira no site do cinema</strong>
-            {radarData.notice && <span className="text-amber-200/80">{radarData.notice}</span>}
-          </div>
-        </div>
+        <p role="note" className="text-[13px] text-ink-400">
+          Horários ilustrativos — confira no site do cinema antes de sair de casa.
+        </p>
       )}
 
-      {/* Session filters */}
       {radarData && (
-        <div className="p-4 rounded-2xl bg-[#12141F] border border-slate-800 space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs font-bold">
-              <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />
-              Hoje
-            </span>
-            <span className="text-xs text-slate-400 capitalize">{todayLabel}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Áudio">
-            <span className="text-xs font-semibold text-slate-400 mr-1">Áudio:</span>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <div className="flex items-center gap-3" role="group" aria-label="Áudio">
+            <span className="label text-[10px] text-ink-400">Áudio</span>
             {(['all', 'Dublado', 'Legendado'] as AudioFilter[]).map((a) => (
-              <button key={a} type="button" onClick={() => setAudio(a)} aria-pressed={audio === a} className={chip(audio === a)}>
+              <button key={a} type="button" onClick={() => setAudio(a)} aria-pressed={audio === a} className={toggle(audio === a)}>
                 {a === 'all' ? 'Todos' : a}
               </button>
             ))}
           </div>
           {availableRooms.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Tipo de sala">
-              <span className="text-xs font-semibold text-slate-400 mr-1">Sala:</span>
-              <button type="button" onClick={() => setRooms([])} aria-pressed={rooms.length === 0} className={chip(rooms.length === 0)}>
+            <div className="flex flex-wrap items-center gap-3" role="group" aria-label="Tipo de sala">
+              <span className="label text-[10px] text-ink-400">Sala</span>
+              <button type="button" onClick={() => setRooms([])} aria-pressed={rooms.length === 0} className={toggle(rooms.length === 0)}>
                 Todas
               </button>
               {availableRooms.map((r) => {
@@ -296,7 +245,7 @@ export const CinemaRadarView: React.FC<CinemaRadarViewProps> = ({ defaultCity = 
                     type="button"
                     aria-pressed={active}
                     onClick={() => setRooms((prev) => (active ? prev.filter((x) => x !== r) : [...prev, r]))}
-                    className={chip(active)}
+                    className={toggle(active)}
                   >
                     {r}
                   </button>
@@ -304,24 +253,18 @@ export const CinemaRadarView: React.FC<CinemaRadarViewProps> = ({ defaultCity = 
               })}
             </div>
           )}
-          <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showPast}
-              onChange={(e) => setShowPast(e.target.checked)}
-              className="w-4 h-4 rounded accent-violet-600"
-            />
-            Mostrar sessões que já começaram
-            {hiddenPastCount > 0 && <span className="text-slate-500">({hiddenPastCount} ocultas)</span>}
+          <label className="inline-flex items-center gap-1.5 text-[13px] text-ink-300 cursor-pointer">
+            <input type="checkbox" checked={showPast} onChange={(e) => setShowPast(e.target.checked)} className="w-3.5 h-3.5 accent-[#00c030]" />
+            Sessões que já começaram
+            {hiddenPastCount > 0 && <span className="text-ink-500">({hiddenPastCount})</span>}
           </label>
         </div>
       )}
 
-      {/* Movies & Showtimes List */}
       {loading && !radarData ? (
-        <div className="grid grid-cols-1 gap-6" aria-busy="true" aria-label="Carregando programação">
+        <div className="space-y-4" aria-busy="true" aria-label="Carregando programação">
           {[1, 2, 3].map((n) => (
-            <div key={n} className="h-56 rounded-2xl skeleton" />
+            <div key={n} className="h-40 rounded-sm skeleton" />
           ))}
         </div>
       ) : error && !radarData ? (
@@ -329,19 +272,14 @@ export const CinemaRadarView: React.FC<CinemaRadarViewProps> = ({ defaultCity = 
           tone="error"
           title="Não foi possível carregar a programação"
           description={error}
-          actionLabel="Tentar novamente"
+          actionLabel="Tentar de novo"
           onAction={() => loadRadar(selectedCity)}
         />
       ) : filteredMovies.length === 0 ? (
         <StateMessage
-          icon={<Ticket className="w-10 h-10 text-slate-600" aria-hidden="true" />}
           title={filtersActive ? 'Nenhuma sessão com esses filtros' : 'Sem mais sessões hoje'}
-          description={
-            filtersActive
-              ? 'Tente outro tipo de áudio ou sala.'
-              : 'Todas as sessões de hoje já começaram. Marque "Mostrar sessões que já começaram" para ver a grade completa.'
-          }
-          actionLabel={filtersActive ? 'Limpar filtros' : 'Mostrar grade completa'}
+          description={filtersActive ? 'Tente outro áudio ou tipo de sala.' : 'As sessões de hoje já começaram.'}
+          actionLabel={filtersActive ? 'Limpar filtros' : 'Mostrar todas'}
           onAction={() => {
             if (filtersActive) {
               setAudio('all');
@@ -350,133 +288,100 @@ export const CinemaRadarView: React.FC<CinemaRadarViewProps> = ({ defaultCity = 
           }}
         />
       ) : (
-        <div className={`space-y-6 transition-opacity ${loading ? 'opacity-50' : ''}`}>
-          {filteredMovies.map((entry) => (
-            <article
-              key={entry.movie.tmdbId}
-              className="p-4 sm:p-6 rounded-2xl bg-[#12141F] border border-slate-800/90 hover:border-violet-500/40 transition-all grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6"
-            >
-              <div className="lg:col-span-4 flex gap-4 min-w-0">
+        <ul className={`divide-y divide-ink-700 transition-opacity ${loading ? 'opacity-50' : ''}`}>
+          {filteredMovies.map((entry) => {
+            const m = entry.movie;
+            return (
+              <li key={m.tmdbId} className="py-6 first:pt-2 flex gap-4 sm:gap-6">
                 <button
                   type="button"
-                  onClick={() => onSelectMovie(entry.movie)}
-                  aria-label={`Ver detalhes de ${entry.movie.title}`}
-                  className="shrink-0 rounded-xl overflow-hidden self-start"
+                  onClick={() => onSelectMovie(m)}
+                  aria-label={`Ver detalhes de ${m.title}`}
+                  tabIndex={-1}
+                  className="shrink-0 self-start"
                 >
                   <PosterImage
-                    src={entry.movie.posterUrl}
+                    src={m.posterUrl}
                     alt=""
-                    fallbackTitle={entry.movie.title}
-                    className="w-24 sm:w-32 h-36 sm:h-44 object-cover hover:scale-105 transition-transform shadow-lg"
+                    fallbackTitle={m.title}
+                    className="w-20 sm:w-28 aspect-[2/3] object-cover rounded ring-1 ring-white/10 hover:ring-2 hover:ring-go"
                   />
                 </button>
-                <div className="space-y-2 min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                      {entry.ageRating}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-400">
-                      <Star className="w-3.5 h-3.5 fill-amber-400" aria-hidden="true" />
-                      {entry.movie.voteAverage.toFixed(1)}
-                    </span>
+                <div className="flex-1 min-w-0 space-y-4">
+                  <div>
+                    <h2>
+                      <button type="button" onClick={() => onSelectMovie(m)} className="text-left">
+                        <span className="font-serif text-[20px] sm:text-[22px] font-semibold text-white hover:text-azure leading-tight">
+                          {m.title}
+                        </span>{' '}
+                        {m.releaseYear && <span className="text-sm text-ink-300">{m.releaseYear}</span>}
+                      </button>
+                    </h2>
+                    <p className="mt-1 text-[13px] text-ink-300 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      {entry.ageRating && (
+                        <span className="px-1 border border-ink-500 rounded-sm text-[11px] text-ink-100 leading-4">
+                          {entry.ageRating.replace(/\s*anos/i, '')}
+                        </span>
+                      )}
+                      {[formatRuntime(m.runtimeMinutes), m.director].filter(Boolean).join(' · ')}
+                      {m.voteAverage > 0 && (
+                        <>
+                          {(m.runtimeMinutes || m.director) && <span aria-hidden="true">·</span>}
+                          <Rating value={m.voteAverage} />
+                        </>
+                      )}
+                      {entry.nextSession !== null && (
+                        <span className="text-go">· próxima às {fmt(entry.nextSession)}</span>
+                      )}
+                    </p>
                   </div>
-                  <h3>
-                    <button
-                      type="button"
-                      onClick={() => onSelectMovie(entry.movie)}
-                      className="font-display font-bold text-lg text-white hover:text-violet-300 text-left"
-                    >
-                      {entry.movie.title}
-                    </button>
-                  </h3>
-                  <p className="text-xs text-slate-400 line-clamp-3">{entry.movie.overview}</p>
-                  <div className="flex flex-wrap gap-2 items-center">
-                    {entry.movie.runtimeMinutes && (
-                      <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                        <Clock className="w-3 h-3 text-violet-400" aria-hidden="true" />
-                        {entry.movie.runtimeMinutes} min
-                      </span>
-                    )}
-                    {entry.nextSession !== null && (
-                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                        Próxima hoje: {String(Math.floor(entry.nextSession / 60)).padStart(2, '0')}:
-                        {String(entry.nextSession % 60).padStart(2, '0')}
-                      </span>
-                    )}
+
+                  <div className="space-y-3">
+                    {entry.venues.map((venue) => (
+                      <div key={`${venue.cinemaChain}-${venue.cinemaName}`} className="min-w-0">
+                        <p className="text-sm text-ink-50">
+                          {venue.cinemaName}
+                          <span className="text-xs text-ink-400"> — {venue.address}</span>
+                        </p>
+                        <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                          {venue.sessions.map((s) => {
+                            const past = isPast(s);
+                            const isNext = !past && minutesOfDay(s.time) === entry.nextSession;
+                            const leg = audioCategory(s.audioType) === 'Legendado';
+                            return (
+                              <li key={`${s.time}-${s.roomType}-${s.audioType}`}>
+                                <a
+                                  href={s.ticketUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  title={`${s.roomType} · ${s.audioType}`}
+                                  aria-label={`${s.time}, ${s.audioType}, ${s.roomType}${past ? ', já começou' : ''} — comprar ingresso`}
+                                  className={`inline-flex items-baseline gap-1 px-2 py-0.5 rounded-sm border text-[13px] tabular-nums transition-colors ${
+                                    past
+                                      ? 'border-ink-700 text-ink-500 line-through'
+                                      : isNext
+                                        ? 'border-go text-white hover:bg-go/10'
+                                        : 'border-ink-500 text-ink-50 hover:border-ink-300'
+                                  }`}
+                                >
+                                  {s.time}
+                                  <span className="text-[10px] text-ink-300 no-underline">
+                                    {leg ? 'LEG' : 'DUB'}
+                                    {/imax|3d|xd|vip|4d/i.test(s.roomType) ? ` ${roomCategory(s.roomType).split(' ')[0]}` : ''}
+                                  </span>
+                                </a>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    ))}
                   </div>
                 </div>
-              </div>
-
-              <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
-                {entry.venues.map((venue) => (
-                  <div
-                    key={`${venue.cinemaChain}-${venue.cinemaName}`}
-                    className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between gap-3 min-w-0"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-violet-400">{venue.cinemaChain}</span>
-                        <Ticket className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                      </div>
-                      <h4 className="font-bold text-sm text-white">{venue.cinemaName}</h4>
-                      <p className="text-[11px] text-slate-400 mt-0.5 break-words">{venue.address}</p>
-                    </div>
-
-                    <div className="space-y-2 pt-2 border-t border-slate-800/80">
-                      <span className="text-[11px] font-semibold text-slate-300 block">Horários de hoje:</span>
-                      <ul className="flex flex-wrap gap-2">
-                        {venue.sessions.map((s) => {
-                          const past = isPast(s);
-                          const isNext = !past && minutesOfDay(s.time) === entry.nextSession;
-                          const leg = audioCategory(s.audioType) === 'Legendado';
-                          return (
-                            <li key={`${s.time}-${s.roomType}-${s.audioType}`}>
-                              <a
-                                href={s.ticketUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                aria-label={`${s.time}, ${s.audioType}, ${s.roomType}${past ? ', já começou' : ''} — comprar ingresso`}
-                                className={`group/btn flex flex-col px-2.5 py-1.5 rounded-lg border transition-all ${
-                                  past
-                                    ? 'bg-slate-900 border-slate-800 opacity-50'
-                                    : isNext
-                                      ? 'bg-emerald-600/15 border-emerald-500/60 hover:bg-emerald-600/25'
-                                      : 'bg-[#161929] border-slate-700 hover:bg-violet-600/20 hover:border-violet-500'
-                                }`}
-                              >
-                                <span className="flex items-center gap-1.5">
-                                  <span
-                                    className={`text-xs font-extrabold ${
-                                      past ? 'text-slate-500 line-through' : 'text-white group-hover/btn:text-violet-300'
-                                    }`}
-                                  >
-                                    {s.time}
-                                  </span>
-                                  <span
-                                    className={`text-[10px] px-1.5 rounded font-semibold ${
-                                      leg ? 'bg-violet-500/20 text-violet-300' : 'bg-sky-500/20 text-sky-300'
-                                    }`}
-                                  >
-                                    {leg ? 'LEG' : 'DUB'}
-                                  </span>
-                                  <ExternalLink className="w-2.5 h-2.5 text-slate-500 group-hover/btn:text-violet-300" aria-hidden="true" />
-                                </span>
-                                <span className="text-[10px] text-slate-400">
-                                  {isNext ? 'Próxima • ' : ''}
-                                  {s.roomType}
-                                </span>
-                              </a>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </article>
-          ))}
-        </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

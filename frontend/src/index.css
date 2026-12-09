@@ -3,15 +3,22 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    background-color: #14181c;
+  }
   body {
-    background-color: #090A0F;
-    color: #F1F5F9;
-    font-family: 'Inter', system-ui, sans-serif;
+    background-color: #14181c;
+    color: #9ab;
+    @apply font-sans text-[15px] leading-normal antialiased;
+  }
+  ::selection {
+    background: #00c030;
+    color: #14181c;
   }
 
   /* Visible keyboard focus everywhere, invisible for mouse clicks. */
   :focus-visible {
-    outline: 2px solid #A78BFA;
+    outline: 2px solid #40bcf4;
     outline-offset: 2px;
   }
   input:focus-visible,
@@ -19,11 +26,41 @@
   select:focus-visible {
     outline-offset: 0;
   }
+
+  select {
+    background-image: none;
+  }
 }
 
 @layer components {
+  /* Small uppercase section label ("EM ALTA ESTA SEMANA"). */
+  .label {
+    @apply text-[12px] font-semibold uppercase tracking-label text-ink-200;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded px-3 py-1.5 text-[13px] font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-primary {
+    @apply btn bg-go text-white hover:bg-go-hi;
+  }
+  .btn-secondary {
+    @apply btn bg-ink-600 text-ink-50 hover:bg-ink-500;
+  }
+  .btn-ghost {
+    @apply btn text-ink-200 hover:text-white;
+  }
+
+  .field {
+    @apply w-full rounded bg-ink-600 border border-transparent px-3 py-2 text-sm text-ink-50 placeholder-ink-400 focus:outline-none focus:bg-ink-50 focus:text-ink-900 transition-colors;
+  }
+
+  .link {
+    @apply text-ink-50 hover:text-azure transition-colors;
+  }
+
   .skeleton {
-    background: linear-gradient(90deg, #12141F 0%, #1C1F30 50%, #12141F 100%);
+    background: linear-gradient(90deg, #1c2228 0%, #242c34 50%, #1c2228 100%);
     background-size: 200% 100%;
     @apply animate-shimmer;
   }
@@ -47,18 +84,18 @@
   }
 }
 
-/* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 ::-webkit-scrollbar-track {
-  background: #090A0F;
+  background: #14181c;
 }
 ::-webkit-scrollbar-thumb {
-  background: #27273A;
-  border-radius: 9999px;
+  background: #2c3440;
+  border-radius: 2px;
+  border: 2px solid #14181c;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #4C1D95;
+  background: #456;
 }

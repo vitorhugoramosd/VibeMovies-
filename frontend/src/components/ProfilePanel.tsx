@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Loader2, LogOut, MapPin, Tv, UserRound } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import { Modal } from './Modal';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -52,7 +52,7 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({ open, onClose }) => 
         preferredRegion: user.preferredRegion || 'BR',
         myProviders: providers
       });
-      toast('Perfil atualizado!');
+      toast('Perfil salvo.');
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível salvar o perfil.');
@@ -64,27 +64,22 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({ open, onClose }) => 
   return (
     <Modal open={open} onClose={onClose} labelledBy="profile-title" panelClassName="w-full max-w-lg p-6 sm:p-7">
       <form onSubmit={handleSubmit} className="space-y-6">
-        <div className="flex items-center gap-3 pr-10">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-fuchsia-600 to-violet-600 flex items-center justify-center">
-            <UserRound className="w-5 h-5 text-white" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <h2 id="profile-title" className="font-display font-bold text-xl text-white">
-              Perfil & Preferências
-            </h2>
-            <p className="text-xs text-slate-400 truncate">{user.email}</p>
-          </div>
+        <div className="pr-10 min-w-0">
+          <h2 id="profile-title" className="font-serif text-2xl font-semibold text-white">
+            Perfil
+          </h2>
+          <p className="text-sm text-ink-300 truncate">{user.email}</p>
         </div>
 
         {error && (
-          <div role="alert" className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+          <div role="alert" className="text-sm text-tangerine">
             {error}
           </div>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label htmlFor="profile-name" className="text-xs font-semibold text-slate-300 block mb-1">
+            <label htmlFor="profile-name" className="text-xs text-ink-200 block mb-1">
               Nome
             </label>
             <input
@@ -94,19 +89,18 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({ open, onClose }) => 
               onChange={(e) => setName(e.target.value)}
               autoComplete="name"
               data-autofocus
-              className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2 text-sm text-white focus:outline-none focus:border-violet-500"
+              className="field"
             />
           </div>
           <div>
-            <label htmlFor="profile-city" className="text-xs font-semibold text-slate-300 mb-1 flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-violet-400" aria-hidden="true" />
-              Cidade padrão (Radar)
+            <label htmlFor="profile-city" className="text-xs text-ink-200 block mb-1">
+              Cidade (aba Cinemas)
             </label>
             <select
               id="profile-city"
               value={city}
               onChange={(e) => setCity(e.target.value)}
-              className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500"
+              className="field"
             >
               {cityOptions.map((c) => (
                 <option key={c} value={c}>
@@ -118,10 +112,7 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({ open, onClose }) => 
         </div>
 
         <fieldset>
-          <legend className="text-xs font-semibold text-slate-300 mb-2 flex items-center gap-1.5">
-            <Tv className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-            Meus streamings
-          </legend>
+          <legend className="label text-[11px] mb-2">Meus streamings</legend>
           <div className="flex flex-wrap gap-2">
             {PROFILE_PROVIDERS.map((p) => {
               const active = providers.includes(p);
@@ -131,24 +122,22 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({ open, onClose }) => 
                   type="button"
                   onClick={() => toggleProvider(p)}
                   aria-pressed={active}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                    active
-                      ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950/50'
-                      : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-700'
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm text-[13px] border transition-colors ${
+                    active ? 'border-go text-white' : 'border-ink-600 text-ink-200 hover:text-white hover:border-ink-500'
                   }`}
                 >
-                  {active && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
+                  {active && <Check className="w-3.5 h-3.5 text-go" aria-hidden="true" />}
                   {p}
                 </button>
               );
             })}
           </div>
-          <p className="text-[11px] text-slate-500 mt-2">
-            Usado pelo filtro &ldquo;Só nos meus streamings&rdquo; e pelas recomendações.
+          <p className="text-xs text-ink-400 mt-2">
+            Usado no filtro &ldquo;Só nos meus streamings&rdquo;.
           </p>
         </fieldset>
 
-        <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-800">
+        <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-ink-600">
           <button
             type="button"
             onClick={() => {
@@ -156,26 +145,25 @@ export const ProfilePanel: React.FC<ProfilePanelProps> = ({ open, onClose }) => 
               toast('Sessão encerrada.', 'info');
               onClose();
             }}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-red-300 hover:bg-red-500/10 border border-transparent hover:border-red-500/30"
+            className="btn-ghost justify-start px-0 text-ink-300"
           >
-            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
             Sair da conta
           </button>
           <div className="flex gap-2 justify-end">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300"
+              className="btn-ghost"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-xs font-bold text-white"
+              className="btn-primary"
             >
               {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
-              Salvar perfil
+              Salvar
             </button>
           </div>
         </div>

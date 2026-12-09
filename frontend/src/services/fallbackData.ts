@@ -4,6 +4,7 @@ import {
   DiscoverResultDto,
   GenreDto,
   MovieCardDto,
+  MovieListKind,
   SurpriseResponseDto,
   UserProfileDto,
   VibeDefinition,
@@ -849,7 +850,7 @@ export const INITIAL_FALLBACK_WATCHLIST: WatchlistItem[] = [
       watchedAt: new Date(Date.now() - daysAgo * 86400000).toISOString(),
       addedAt: new Date(Date.now() - (daysAgo + 5) * 86400000).toISOString(),
       genresCsv: m.genres.join(', '),
-      runtimeMinutes: m.runtimeMinutes,
+      runtimeMinutes: m.runtimeMinutes ?? undefined,
       tmdbVoteAverage: m.voteAverage
     };
   })
@@ -949,6 +950,42 @@ const ALL_FALLBACK_MOVIES = (): MovieCardDto[] => {
   });
 };
 
+export const FALLBACK_LIST_PAGE_SIZE = 20;
+
+/** Offline version of /movies/lists/{kind}, built from the curated catalog. */
+export function buildFallbackList(kind: MovieListKind, page = 1): DiscoverResultDto {
+  const all = ALL_FALLBACK_MOVIES();
+  const cinemaIds = new Set(buildFallbackCinemaRadar('Joinville/SC').moviesInTheaters.map((e) => e.movie.tmdbId));
+  const byDate = (a: MovieCardDto, b: MovieCardDto) => (b.releaseDate || '').localeCompare(a.releaseDate || '');
+  let movies: MovieCardDto[];
+  switch (kind) {
+    case 'trending':
+      movies = [...all].sort((a, b) => byDate(a, b) || b.voteCount - a.voteCount);
+      break;
+    case 'popular':
+      movies = [...all].sort((a, b) => b.voteCount - a.voteCount);
+      break;
+    case 'top-rated':
+      movies = [...all].sort((a, b) => b.voteAverage - a.voteAverage);
+      break;
+    case 'now-playing':
+      movies = all.filter((m) => cinemaIds.has(m.tmdbId)).sort(byDate);
+      break;
+    default:
+      // The demo catalog has no future releases.
+      movies = [];
+  }
+  const size = FALLBACK_LIST_PAGE_SIZE;
+  const p = Math.max(1, page);
+  return {
+    page: p,
+    totalResults: movies.length,
+    totalPages: Math.max(1, Math.ceil(movies.length / size)),
+    usingLiveTmdbApi: false,
+    movies: movies.slice((p - 1) * size, p * size)
+  };
+}
+
 export function findFallbackMovie(id: number): MovieCardDto | null {
   return ALL_FALLBACK_MOVIES().find((m) => m.tmdbId === id) ?? null;
 }
@@ -995,14 +1032,18 @@ export function buildFallbackSurprise(
     (v) => (params.vibes || []).includes(v.id) && movie.matchedVibes.includes(v.id)
   ).map((v) => v.name);
 
-  const reasonParts: string[] = [];
-  if (vibeNames.length > 0) reasonParts.push(`Combina com a vibe "${vibeNames.join('" + "')}"`);
-  else reasonParts.push(`Um achado de ${movie.genres.slice(0, 2).join(' e ').toLowerCase()}`);
-  reasonParts.push(`nota ${movie.voteAverage.toFixed(1)} no TMDB`);
-  if (movie.runtimeMinutes) reasonParts.push(`${movie.runtimeMinutes} min`);
+  const stars = (Math.round((movie.voteAverage / 2) * 10) / 10).toLocaleString('pt-BR', { minimumFractionDigits: 1 });
+  const facts: string[] = [`nota ${stars} de 5 no TMDB`];
+  if (movie.runtimeMinutes) facts.push(`${movie.runtimeMinutes} minutos`);
   const flat = movie.watchProviders.flatrate[0];
-  if (flat) reasonParts.push(`disponível na ${flat.providerName}`);
-  const reason = reasonParts.join(' • ') + (relaxed ? ' (filtros relaxados para achar algo novo)' : '');
+  if (flat) facts.push(`está na ${flat.providerName}`);
+  const opener =
+    vibeNames.length > 0
+      ? `Combina com “${vibeNames.join('” e “')}”.`
+      : `Uma boa pedida de ${(movie.genres[0] ?? 'cinema').toLowerCase()}.`;
+  const reason =
+    `${opener} ${facts.join(', ').replace(/^./, (c) => c.toUpperCase())}.` +
+    (relaxed ? ' (Afrouxamos os filtros para achar algo novo.)' : '');
 
   return {
     movie,

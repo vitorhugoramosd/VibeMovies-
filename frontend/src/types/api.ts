@@ -44,7 +44,7 @@ export interface MovieCardDto {
   backdropUrl: string;
   releaseDate: string;
   releaseYear?: number;
-  runtimeMinutes?: number;
+  runtimeMinutes?: number | null;
   voteAverage: number;
   voteCount: number;
   genres: string[];
@@ -58,6 +58,9 @@ export interface MovieCardDto {
   trailerYoutubeKey?: string | null;
   tagline?: string | null;
   recommendationReason?: string | null;
+  /** Brazilian age rating ("14", "L"...), when known. */
+  ageRating?: string | null;
+  originalLanguage?: string | null;
 }
 
 export interface DiscoverResultDto {
@@ -65,8 +68,8 @@ export interface DiscoverResultDto {
   totalResults: number;
   totalPages: number;
   usingLiveTmdbApi: boolean;
-  appliedFormulaSummary: string;
-  appliedTmdbQueryParameters: Record<string, string>;
+  appliedFormulaSummary?: string;
+  appliedTmdbQueryParameters?: Record<string, string>;
   movies: MovieCardDto[];
 }
 
@@ -191,4 +194,20 @@ export interface DiscoverFilters {
   providers: string[];
   onlyMyProviders: boolean;
   sortBy: SortOption;
+}
+
+/** TMDB curated lists served by GET /api/movies/lists/{kind}. */
+export type MovieListKind = 'trending' | 'popular' | 'top-rated' | 'now-playing' | 'upcoming';
+
+export type TmdbKeySource = 'header' | 'stored' | 'config' | 'env' | 'none';
+
+/** GET/PUT /api/settings/tmdb */
+export interface TmdbSettingsDto {
+  configured: boolean;
+  source: TmdbKeySource;
+  valid: boolean | null;
+  keyHint: string | null;
+  message: string;
+  /** Client-only: true when the backend has no settings endpoint and the key lives in this browser. */
+  localOnly?: boolean;
 }

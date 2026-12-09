@@ -5,7 +5,9 @@ import {
   DiscoverResultDto,
   GenreDto,
   MovieCardDto,
+  MovieListKind,
   SurpriseResponseDto,
+  TmdbSettingsDto,
   UpdateProfileRequest,
   UserProfileDto,
   VibeDefinition,
@@ -16,6 +18,7 @@ import {
 import {
   buildFallbackCinemaRadar,
   buildFallbackDiscover,
+  buildFallbackList,
   buildFallbackProfile,
   buildFallbackRecommendations,
   buildFallbackSimilar,
@@ -37,6 +40,7 @@ import {
   storageSetJson
 } from '../lib/storage';
 import { DEFAULT_CITIES } from '../lib/constants';
+import { getListDef } from '../lib/movieLists';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
@@ -279,6 +283,66 @@ function buildDiscoverQuery(params: DiscoverParams): URLSearchParams {
 }
 
 export const api = {
+  /**
+   * TMDB curated lists (trending, popular...). Older backends without /lists fall back
+   * to /discover with an equivalent sort; an unreachable backend uses the offline catalog.
+   */
+  getMovieList: (kind: MovieListKind, page = 1, signal?: AbortSignal): Promise<DiscoverResultDto> => {
+    const query = new URLSearchParams({ region: 'BR' });
+    if (page > 1) query.set('page', String(page));
+    return withFallback(
+      () => apiFetch<DiscoverResultDto>(`/movies/lists/${kind}?${query}`, { signal }),
+      () => {
+        throwIfAborted(signal);
+        return buildFallbackList(kind, page);
+      },
+      (e) => e.offline || e.status >= 500
+    ).catch((err) => {
+      if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
+        return api.discoverMovies({ sortBy: getListDef(kind).discoverSort, page }, signal);
+      }
+      throw err;
+    });
+  },
+
+  getTmdbSettings: (check = false): Promise<TmdbSettingsDto> =>
+    withFallback(
+      () => apiFetch<TmdbSettingsDto>(`/settings/tmdb${check ? '?check=true' : ''}`),
+      () => localTmdbStatus(),
+      () => true
+    ),
+
+  /** Validates and stores the key on the server. Old backends (404/405) keep it in this browser. */
+  saveTmdbKey: async (apiKey: string): Promise<TmdbSettingsDto> => {
+    try {
+      const res = await apiFetch<TmdbSettingsDto>('/settings/tmdb', {
+        method: 'PUT',
+        body: JSON.stringify({ apiKey })
+      });
+      // The server owns the key now: stop sending the old per-browser header.
+      setStoredTmdbKey('');
+      return res;
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 404 || err.status === 405 || err.offline)) {
+        setStoredTmdbKey(apiKey);
+        return localTmdbStatus();
+      }
+      throw err;
+    }
+  },
+
+  deleteTmdbKey: async (): Promise<TmdbSettingsDto> => {
+    setStoredTmdbKey('');
+    try {
+      await apiFetch<void>('/settings/tmdb', { method: 'DELETE' });
+      return await api.getTmdbSettings();
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 404 || err.status === 405 || err.offline)) {
+        return localTmdbStatus();
+      }
+      throw err;
+    }
+  },
   getVibes: (): Promise<VibeDefinition[]> =>
     withFallback(() => apiFetch<VibeDefinition[]>('/movies/vibes'), () => FALLBACK_VIBES),
 
@@ -475,7 +539,7 @@ export const api = {
             personalNotes,
             watchedAt: listType === WatchlistType.Watched ? new Date().toISOString() : null,
             genresCsv: movie.genres.join(', '),
-            runtimeMinutes: movie.runtimeMinutes,
+            runtimeMinutes: movie.runtimeMinutes ?? undefined,
             tmdbVoteAverage: movie.voteAverage
           })
         }),
@@ -499,7 +563,7 @@ export const api = {
           watchedAt: listType === WatchlistType.Watched ? new Date().toISOString() : undefined,
           addedAt: existing?.addedAt ?? new Date().toISOString(),
           genresCsv: movie.genres.join(', '),
-          runtimeMinutes: movie.runtimeMinutes,
+          runtimeMinutes: movie.runtimeMinutes ?? undefined,
           tmdbVoteAverage: movie.voteAverage
         };
         if (existingIdx >= 0) list[existingIdx] = item;
@@ -557,5 +621,22 @@ function pickProfile(p: UserProfileDto): Pick<AuthResponseDto, 'name' | 'default
     defaultCity: p.defaultCity,
     preferredRegion: p.preferredRegion,
     myProviders: p.myProviders
+  };
+}
+
+function maskKey(key: string): string | null {
+  return key ? `••••${key.slice(-4)}` : null;
+}
+
+/** Status used when the backend has no /settings/tmdb endpoint (or is offline). */
+function localTmdbStatus(): TmdbSettingsDto {
+  const key = getStoredTmdbKey();
+  return {
+    configured: Boolean(key),
+    source: key ? 'header' : 'none',
+    valid: null,
+    keyHint: maskKey(key),
+    message: key ? 'Chave salva neste navegador.' : 'Nenhuma chave configurada.',
+    localOnly: true
   };
 }

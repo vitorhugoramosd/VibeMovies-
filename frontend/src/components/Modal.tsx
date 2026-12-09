@@ -122,7 +122,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 animate-fade-in"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCloseRef.current();
       }}
@@ -135,14 +135,14 @@ export const Modal: React.FC<ModalProps> = ({
         aria-label={labelledBy ? undefined : label}
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className={`relative max-h-[92vh] overflow-y-auto rounded-3xl bg-[#11131E] border border-slate-800 shadow-2xl focus:outline-none animate-pop-in ${panelClassName}`}
+        className={`relative max-h-[94vh] overflow-y-auto overflow-x-hidden rounded-md bg-ink-800 border border-ink-600 shadow-2xl shadow-black/60 focus:outline-none animate-fade-in ${panelClassName}`}
       >
         {showCloseButton && (
           <button
             type="button"
             onClick={() => onCloseRef.current()}
             aria-label="Fechar"
-            className="absolute top-3 right-3 z-20 p-2 rounded-full bg-black/60 text-slate-200 hover:bg-violet-600 hover:text-white transition-colors"
+            className="absolute top-2 right-2 z-20 p-1.5 rounded bg-ink-900/70 text-ink-100 hover:text-white hover:bg-ink-900 transition-colors"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
