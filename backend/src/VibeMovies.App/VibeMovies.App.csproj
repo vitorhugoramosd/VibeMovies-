@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    VibeMovies para Windows: janela nativa (WPF + WebView2) que sobe a API dentro do próprio processo
+    e mostra o site do VibeMovies. Sem navegador nem terminal.
+    Instalar / atualizar o atalho na Área de Trabalho: scripts/instalar-desktop.ps1
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>VibeMovies</AssemblyName>
+    <RootNamespace>VibeMovies.App</RootNamespace>
+    <ApplicationIcon>..\..\..\assets\vibemovies.ico</ApplicationIcon>
+    <Product>VibeMovies</Product>
+    <Version>1.0.0</Version>
+    <!-- Ref. a um projeto Web executável a partir de outro executável -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\VibeMovies.Api\VibeMovies.Api.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="..\..\..\assets\vibemovies.ico" Link="vibemovies.ico" />
+  </ItemGroup>
+
+  <!-- Site já compilado (frontend/dist) vai junto com o app, em wwwroot -->
+  <ItemGroup>
+    <Content Include="..\..\..\frontend\dist\**\*" LinkBase="wwwroot" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

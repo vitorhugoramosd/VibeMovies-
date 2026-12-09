@@ -34,7 +34,7 @@ export const TmdbKeyModal: React.FC<TmdbKeyModalProps> = ({ open, onClose, onSav
         </div>
 
         <p className="text-xs text-slate-400 leading-relaxed">
-          O backend <strong>VibeMovies.Api (.NET 8)</strong> já inclui um catálogo curado completo com dados reais de
+          O backend <strong>VibeMovies.Api (.NET 9)</strong> já inclui um catálogo curado completo com dados reais de
           streaming no Brasil (JustWatch/TMDB). Se desejar consultar a API do TMDB ao vivo em tempo real, insira sua
           chave v3 abaixo:
         </p>

@@ -101,7 +101,7 @@ export const Header: React.FC<HeaderProps> = ({
                   Vibe<span className="text-violet-400">Movies</span>
                 </span>
                 <span className="hidden xl:inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">
-                  C# .NET 8 + TMDB
+                  C# .NET 9 + TMDB
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 hidden xl:block">
